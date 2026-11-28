@@ -4,7 +4,12 @@ LIBDIR    ?= $(PREFIX)/lib/artwine-bridge
 BINDIR    ?= $(PREFIX)/bin
 UDEVDIR   ?= $(PREFIX)/lib/udev/rules.d
 DOCDIR    ?= $(PREFIX)/share/doc/artwine-bridge
-WINELIB   ?= /usr/lib/wine/x86_64-windows
+# Wine's PE import libraries (libwinecrt0.a, libntdll.a). Arch: wine;
+# Fedora/Nobara: wine-devel; Debian/Ubuntu: libwine-dev; WineHQ builds in /opt.
+WINELIB_DIRS := $(wildcard /usr/lib/wine/x86_64-windows /usr/lib64/wine/x86_64-windows \
+                /usr/lib64/wine-*/wine/x86_64-windows /usr/lib/*/wine/x86_64-windows \
+                /opt/wine*/lib64/wine/x86_64-windows /opt/wine*/lib/wine/x86_64-windows)
+WINELIB   ?= $(firstword $(foreach d,$(WINELIB_DIRS),$(if $(wildcard $(d)/libwinecrt0.a),$(d))))
 MINGW     ?= x86_64-w64-mingw32-gcc
 CFLAGS    ?= -O2
 CFLAGS    += -Wall -Wextra
@@ -17,6 +22,11 @@ $(B):
 	mkdir -p $@
 
 $(B)/libusb.dll: src/pe.c src/common.h | $(B)
+	@test -f "$(WINELIB)/libwinecrt0.a" -a -f "$(WINELIB)/libntdll.a" || { \
+	  echo "Wine's x86_64-windows import libraries (libwinecrt0.a, libntdll.a) not found."; \
+	  echo "Install them: Fedora/Nobara 'sudo dnf install wine-devel', Debian/Ubuntu 'libwine-dev'."; \
+	  echo "Or point to them: make WINELIB=/path/to/wine/x86_64-windows"; \
+	  echo "(The .a files in x86_64-unix are the wrong kind and won't link.)"; exit 1; }
 	$(MINGW) $(MINGW_CFLAGS) -shared -o $@ src/pe.c $(WINELIB)/libwinecrt0.a $(WINELIB)/libntdll.a -lkernel32
 
 $(B)/artwine.so: src/unix.c src/common.h | $(B)

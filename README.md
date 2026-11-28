@@ -37,7 +37,11 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 - Wine 9 or newer, 64-bit prefix (tested with wine-staging 11.22)
 - libusb 1.0.30 or newer (needs `libusb_get_device_string`)
-- To build: `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`
+- To build: `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`, libusb headers, and Wine's
+  `x86_64-windows` import libraries (`libwinecrt0.a`, `libntdll.a`)
+  - Arch: `sudo pacman -S --needed mingw-w64-gcc base-devel libusb wine`
+  - Fedora/Nobara: `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
+  - `make` finds the Wine libraries itself; if it can't, run `make WINELIB=/path/to/wine/x86_64-windows`
 
 ## Install
 
