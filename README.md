@@ -40,7 +40,10 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 - To build: `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`, libusb headers, and Wine's
   `x86_64-windows` import libraries (`libwinecrt0.a`, `libntdll.a`)
   - Arch: `sudo pacman -S --needed mingw-w64-gcc base-devel libusb wine`
-  - Fedora/Nobara: `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
+  - Fedora/Nobara with Fedora's own Wine: `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
+  - Fedora/Nobara with WineHQ's Wine (`/opt/wine-staging` etc.): the same without `wine-devel`. WineHQ's
+    package already includes the libraries, and Fedora's `wine-devel` conflicts with it
+  - The `.a` files in `x86_64-unix` have the same names but are the wrong kind; don't copy them
   - `make` finds the Wine libraries itself; if it can't, run `make WINELIB=/path/to/wine/x86_64-windows`
 
 ## Install
