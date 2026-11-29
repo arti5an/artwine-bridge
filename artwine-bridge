@@ -110,14 +110,38 @@ cmd_status() {
     [ $n -gt 0 ] || echo "no 64-bit libusb.dll found in $PREFIX"
 }
 
+# The bridge needs Wine 11.2 or newer (__wine_load_unix_lib). With older Wine the app loads
+# the bridge but sees no hardware, without any message, so warn about it here.
+wine_too_old() {  # $1: "wine-11.23 (Staging)", "soda-11.0-10", "kron4ek-wine-11.22-staging-amd64"
+    local v
+    v=$(printf '%s\n' "$1" | grep -o -E '[0-9]+\.[0-9]+' | head -n1) || return 1
+    [ -n "$v" ] || return 1
+    [ "${v%%.*}" -lt 11 ] || { [ "${v%%.*}" -eq 11 ] && [ "${v#*.}" -lt 2 ]; }
+}
+
+check_wine() {
+    local runner
+    case $PREFIX in
+        */.var/app/com.usebottles.bottles/*)
+            runner=$(sed -n 's/^Runner: *//p' "$PREFIX/bottle.yml" 2>/dev/null | head -n1)
+            if wine_too_old "$runner"; then
+                echo "warning: this bottle uses the runner $runner, but the bridge needs Wine 11.2 or newer." >&2
+                echo "  Choose a newer runner in the bottle's settings (for example a kron4ek wine-11.x staging" >&2
+                echo "  runner), or the app will see no hardware." >&2
+            fi ;;
+        */.var/app/*) ;;
+        *)
+            if command -v wine >/dev/null && wine_too_old "$(wine --version 2>/dev/null)"; then
+                echo "warning: your wine ($(wine --version 2>/dev/null)) is too old: the bridge needs Wine 11.2 or" >&2
+                echo "  newer, or the app will see no hardware. See Requirements in the README." >&2
+            fi ;;
+    esac
+}
+
 cmd_install() {
     local lib f d changed=0
     lib=$(libdir)
-    case $PREFIX in */.var/app/*)
-        echo "warning: $PREFIX belongs to a Flatpak app (such as Bottles)." >&2
-        echo "  The bridge can't work there yet: the Flatpak runtime's libusb is older than 1.0.30," >&2
-        echo "  so the app would see no hardware. Use Wine from your distribution or WineHQ instead." >&2 ;;
-    esac
+    check_wine
     while IFS= read -r -d '' f; do
         d=$(dirname "$f")
         if cmp -s "$f" "$lib/libusb.dll" && cmp -s "$d/artwine.so" "$lib/artwine.so"; then

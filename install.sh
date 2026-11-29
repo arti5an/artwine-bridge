@@ -35,14 +35,15 @@ for f in build/libusb.dll build/artwine.so artwine-bridge udev/70-artwine-arturi
     [ -f "$HERE/$f" ] || die "$f missing: run this from an unpacked release download (or run make first)"
 done
 
-# The Linux side needs libusb 1.0.30 or newer (libusb_get_device_string).
+# The Linux side needs libusb 1.0.27 or newer (libusb_init_context); for the two
+# 1.0.30 functions it has its own fallbacks.
 # awk reads the whole list: quitting early makes a long ldconfig list (Nobara: 178 KB)
 # die of SIGPIPE, which pipefail turns into a silent exit.
 lib=$(ldconfig -p 2>/dev/null | awk '/libusb-1\.0\.so\.0 .*x86-64/ && !lib {lib = $NF} END {print lib}')
 if [ -z "$lib" ]; then
     die "libusb not found. Install it: Arch 'pacman -S libusb', Fedora/Nobara 'dnf install libusb1', Debian/Ubuntu 'apt install libusb-1.0-0'"
-elif ! grep -q libusb_get_device_string "$(readlink -f "$lib")"; then
-    die "your libusb ($lib) is older than 1.0.30; update your system or libusb first"
+elif ! grep -q libusb_init_context "$(readlink -f "$lib")"; then
+    die "your libusb ($lib) is older than 1.0.27; update your system or libusb first"
 fi
 
 install -Dm644 "$HERE/build/libusb.dll" "$LIBDIR/libusb.dll"

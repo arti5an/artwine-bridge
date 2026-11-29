@@ -34,9 +34,9 @@ $(B)/artwine.so: src/unix.c src/common.h | $(B)
 	  echo "libusb headers not found (pkg-config can't find libusb-1.0)."; \
 	  echo "Install them: Fedora/Nobara 'sudo dnf install libusb1-devel' (not 'libusb', that's the old 0.1),"; \
 	  echo "Debian/Ubuntu 'sudo apt install libusb-1.0-0-dev', Arch 'sudo pacman -S libusb'."; exit 1; }
-	@pkg-config --atleast-version=1.0.30 libusb-1.0 || { \
-	  echo "libusb $$(pkg-config --modversion libusb-1.0) is too old; the bridge needs 1.0.30 or newer."; \
-	  echo "Update your system (Fedora 44: 'sudo dnf upgrade --refresh libusb1 libusb1-devel')."; exit 1; }
+	@pkg-config --atleast-version=1.0.27 libusb-1.0 || { \
+	  echo "libusb $$(pkg-config --modversion libusb-1.0) is too old; the bridge needs 1.0.27 or newer."; \
+	  echo "Update your system or libusb first."; exit 1; }
 	$(CC) $(CFLAGS) $(LDFLAGS) -fPIC -shared -o $@ src/unix.c $$(pkg-config --cflags --libs libusb-1.0) -lpthread
 
 $(B)/usbtest.exe: test/usbtest.c | $(B)
@@ -44,6 +44,11 @@ $(B)/usbtest.exe: test/usbtest.c | $(B)
 
 test: all $(B)/usbtest.exe
 	ARTWINE_LOG=$(CURDIR)/$(B)/test.log wine $(B)/usbtest.exe 'Z:$(subst /,\,$(CURDIR)/$(B)/libusb.dll)'
+
+# Compare the fallbacks for libusb < 1.0.30 with libusb's own functions on the attached devices.
+test-fallback: src/unix.c src/common.h test/fallback_test.c | $(B)
+	$(CC) $(CFLAGS) -o $(B)/fallback_test test/fallback_test.c $$(pkg-config --cflags --libs libusb-1.0) -lpthread
+	$(B)/fallback_test
 
 install: all
 	install -Dm644 $(B)/libusb.dll  $(DESTDIR)$(LIBDIR)/libusb.dll
@@ -65,4 +70,4 @@ dist: all
 clean:
 	rm -rf $(B)
 
-.PHONY: all test install dist clean
+.PHONY: all test test-fallback install dist clean

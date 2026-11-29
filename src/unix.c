@@ -2,6 +2,8 @@
  * Copyright (C) 2026 ostropunk and Artwine Bridge contributors */
 /* Artwine Bridge, Unix half: runs inside the Wine process and calls the system libusb-1.0. */
 #include <libusb.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -9,7 +11,23 @@
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
 #include "common.h"
+
+/* Two functions the apps use are new in libusb 1.0.30. They are weak references, so the
+ * bridge also loads with an older libusb (1.0.27 and newer: Ubuntu 24.04, Fedora 44 as
+ * released, Flatpak runtimes); then the fallbacks below do what libusb 1.0.30 does on Linux. */
+#if LIBUSB_API_VERSION < 0x0100010C
+enum libusb_device_string_type {
+    LIBUSB_DEVICE_STRING_MANUFACTURER, LIBUSB_DEVICE_STRING_PRODUCT,
+    LIBUSB_DEVICE_STRING_SERIAL_NUMBER, LIBUSB_DEVICE_STRING_COUNT
+};
+int LIBUSB_CALL libusb_get_device_string(libusb_device *dev, enum libusb_device_string_type string_type,
+                                         char *data, int length);
+unsigned long LIBUSB_CALL libusb_get_session_data(libusb_device *dev);
+#endif
+#pragma weak libusb_get_device_string
+#pragma weak libusb_get_session_data
 
 typedef int32_t NTSTATUS;
 typedef NTSTATUS (*unixlib_entry_t)(void *args);
@@ -309,15 +327,80 @@ static NTSTATUS f_get_max_packet_size(struct bridge_args *args)
     return 0;
 }
 
+/* ---- fallbacks for libusb older than 1.0.30; ARTWINE_FALLBACK=1 forces them (for testing) ---- */
+static int force_fallback = -1;
+static int use_fallback(int have_native)
+{
+    if (force_fallback < 0) {
+        const char *e = getenv("ARTWINE_FALLBACK");
+        force_fallback = e && *e && strcmp(e, "0") != 0;
+    }
+    return force_fallback || !have_native;
+}
+
+/* libusb 1.0.30 (descriptor.c + os/linux_usbfs.c): read the sysfs attribute, drop the
+ * trailing newline, copy what fits (cut at a UTF-8 character boundary) and return the
+ * full length including the terminating NUL. */
+static int fb_device_string(libusb_device *dev, int type, char *data, int length)
+{
+    static const char *const attr[] = { "manufacturer", "product", "serial" };
+    char path[128], buf[384];
+    uint8_t ports[8];
+    int n, i, o, fd, err;
+    ssize_t r;
+    size_t len;
+
+    if (!dev || type < 0 || type > 2 || length <= 0) return LIBUSB_ERROR_INVALID_PARAM;
+    if (!data) length = 0;
+    else *data = 0;
+
+    n = libusb_get_port_numbers(dev, ports, sizeof ports);
+    if (n <= 0)
+        o = snprintf(path, sizeof path, "/sys/bus/usb/devices/usb%u", libusb_get_bus_number(dev));
+    else {
+        o = snprintf(path, sizeof path, "/sys/bus/usb/devices/%u-%u", libusb_get_bus_number(dev), ports[0]);
+        for (i = 1; i < n; i++) o += snprintf(path + o, sizeof path - o, ".%u", ports[i]);
+    }
+    snprintf(path + o, sizeof path - o, "/%s", attr[type]);
+
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return LIBUSB_ERROR_IO;
+    r = read(fd, buf, sizeof buf - 1);
+    err = errno;
+    close(fd);
+    if (r < 0) return err == ENODEV ? LIBUSB_ERROR_NO_DEVICE : LIBUSB_ERROR_IO;
+    buf[r] = 0;
+    while (r > 0 && (buf[r - 1] == '\n' || buf[r - 1] == 0)) buf[--r] = 0;
+
+    len = strlen(buf);
+    if (length <= 0) return (int)len + 1;
+    if ((int)len < length) {
+        memcpy(data, buf, len + 1);
+    } else {
+        int idx = length - 1;
+        memcpy(data, buf, length);
+        while (idx && ((unsigned char)data[idx] & 0xC0) == 0x80) --idx;
+        data[idx] = 0;
+    }
+    return (int)len + 1;
+}
+
 static NTSTATUS f_get_device_string(struct bridge_args *args)
 {
-    args->ret = libusb_get_device_string(P(0), I(1), P(2), I(3));
-    blog("get_device_string type=%d -> %lld", I(1), (long long)args->ret);
+    int fb = use_fallback(libusb_get_device_string != NULL);
+    args->ret = fb ? fb_device_string(P(0), I(1), P(2), I(3))
+                   : libusb_get_device_string(P(0), I(1), P(2), I(3));
+    blog("get_device_string type=%d -> %lld%s", I(1), (long long)args->ret, fb ? " (fallback)" : "");
     return 0;
 }
 static NTSTATUS f_get_session_data(struct bridge_args *args)
 {
-    args->ret = (int64_t)libusb_get_session_data(P(0));
+    /* libusb 1.0.30 on Linux: bus number << 8 | device address */
+    int fb = use_fallback(libusb_get_session_data != NULL);
+    libusb_device *dev = P(0);
+    args->ret = fb ? (int64_t)((unsigned long)libusb_get_bus_number(dev) << 8 | libusb_get_device_address(dev))
+                   : (int64_t)libusb_get_session_data(dev);
+    blog("get_session_data -> %lld%s", (long long)args->ret, fb ? " (fallback)" : "");
     return 0;
 }
 static NTSTATUS f_get_config_descriptor_by_value(struct bridge_args *args)

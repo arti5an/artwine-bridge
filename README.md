@@ -32,18 +32,25 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | MiniFreak V VST3 through yabridge 5.1.1 | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer (see below) |
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
 | MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
-| Flatpak Wine (Bottles 67.7, GNOME 50 runtime) | **Doesn't work**: the runtime's libusb is older than 1.0.30, so the app sees no hardware. `artwine-bridge install` warns about it |
+| Bottles 67.7 (Flatpak) with a Wine 11.2+ runner | **Probably works**: the bridge loads and sees USB devices with a kron4ek wine-11.22 staging runner. Tested in a VM only, not yet with an Arturia device. The default runner (soda 11.0) is too old; `artwine-bridge install` warns about it |
+| libusb older than 1.0.30 (Ubuntu 24.04, Fedora 44 without updates, Flatpak runtimes) | **Probably works**: the bridge uses its own fallback for the two libusb 1.0.30 functions MiniFreak V needs. It gave the same results as libusb 1.0.30 on every device tested, including a MiniFreak. With the fallback forced (`ARTWINE_FALLBACK=1`), MiniFreak V 5.1.1 linked to a MiniFreak and presets and knobs followed both ways. Not yet tried with a synth on a system that really has an older libusb |
 
 ## Requirements
 
-- Wine 9 or newer, 64-bit prefix, from your distribution or WineHQ (tested with wine-staging 11.22 and
-  11.23 on Arch, WineHQ wine-staging 11.23 on Fedora 44 and 45, and the wine-staging 11.17 that comes
-  with Nobara 44). Check with `wine --version`. Flatpak Wine such as Bottles doesn't work (see Status)
+- **Wine 11.2 or newer**, 64-bit prefix. Older Wine loads the bridge, but the app sees no hardware.
+  `wine --version` shows yours; `artwine-bridge install` warns if it's too old.
+  - Works: Arch's `wine` and `wine-staging`, Nobara 44 (comes with wine-staging 11.17), and WineHQ's
+    **development** or **staging** packages (`winehq-devel`, `winehq-staging`) on Fedora, Ubuntu and Debian.
+    Tested with 11.2 to 11.23.
+  - Too old: WineHQ **stable** (11.0), the Wine that comes with Ubuntu 24.04 (9.0), and Bottles' default
+    runner (soda 11.0). Wine 12.0, the next stable release, should work but isn't out yet.
+  - Bottles: choose a runner with Wine 11.2 or newer in the bottle's settings, for example a kron4ek
+    wine-11.x staging runner.
 - The Arturia app already installed in that Wine prefix, for example MiniFreak V through Arturia Software Center
-- libusb 1.0.30 or newer (needs `libusb_get_device_string`). The package is `libusb` on Arch,
-  `libusb1` on Fedora/Nobara (not `libusb`, which is the old 0.1 library) and `libusb-1.0-0` on
-  Debian/Ubuntu. Fedora 44 shipped with 1.0.29; 1.0.30 comes with its updates
-  (`sudo dnf upgrade --refresh libusb1`). Check with `rpm -q libusb1` or `pacman -Q libusb`
+- libusb 1.0.27 or newer. The package is `libusb` on Arch, `libusb1` on Fedora/Nobara (not `libusb`,
+  which is the old 0.1 library) and `libusb-1.0-0` on Debian/Ubuntu. Check with `pacman -Q libusb`,
+  `rpm -q libusb1` or `dpkg -s libusb-1.0-0`. With 1.0.30 or newer the bridge uses libusb's own
+  functions; with 1.0.27 to 1.0.29 it uses its fallback (see Status)
 
 ## Install
 
@@ -71,7 +78,7 @@ Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GN
    `sudo` asks for your password, and nothing shows while you type it; that's normal. It installs
    to `/usr/local` and a udev rule (which lets your user open the device) to `/etc/udev/rules.d`.
    It should end with **"Artwine Bridge installed in /usr/local"**. If it stops before that, it
-   says why, usually that libusb is missing or older than 1.0.30 (see [Requirements](#requirements)).
+   says why, usually that libusb is missing or older than 1.0.27 (see [Requirements](#requirements)).
    Fix that and run it again.
 
 3. **Connect the synth** with a USB cable and turn it on. If it was already connected, unplug it
@@ -152,6 +159,8 @@ Tested once: a MiniFreak went from firmware 5.0 to 5.0.1 through MiniFreak V 5.1
 Every block was written without errors. It's still a single test. Flashing firmware is the riskiest
 thing you can do through the bridge: if it fails halfway, the device may not start. Know your
 device's recovery mode before you try. On the MiniFreak, hold **Shift + Oct −** while powering on.
+With libusb older than 1.0.30 (the bridge's fallback, see [How it works](#how-it-works)), firmware
+updates haven't been tried at all.
 
 > **You flash firmware entirely at your own risk.** The author takes no responsibility whatsoever
 > for a broken, unbootable or otherwise damaged device. If you can, update from Windows or macOS
@@ -205,6 +214,9 @@ gets lost.
 - `artwine-bridge: command not found`: `sudo ./install.sh` didn't finish. Run it again from the
   unpacked folder and read what it prints; it names the problem. Version 0.2.0 could stop without
   a message on systems with many libraries (such as Nobara); 0.2.1 fixes that.
+- The app sees no hardware, and the log (if any) is empty or starts with `init_context` failing:
+  check `wine --version`. Wine older than 11.2 can't load the bridge's Linux half (see
+  [Requirements](#requirements)). In Bottles, check the bottle's runner.
 - `open ... LIBUSB_ERROR_ACCESS`: the udev rule isn't active. Run `artwine-bridge devices`, then replug.
 - App crashes on start after an update: run `artwine-bridge check` and open an issue with its output.
 - "Unsupported sample rate" in MiniFreak V: this isn't a bridge problem. Wine can't
@@ -257,6 +269,14 @@ Both halves run in the same 64-bit process, so device handles and descriptor
 pointers pass through unchanged. Only Windows' 32-bit `timeval` and `long` are
 converted. Hotplug callbacks are queued on the Linux side and run on the
 app's own thread the next time it handles libusb events.
+
+MiniFreak V uses two functions that are new in libusb 1.0.30: `libusb_get_device_string` and
+`libusb_get_session_data`. `artwine.so` links to them weakly. With an older libusb (1.0.27 to 1.0.29)
+they're missing, and the bridge does what libusb 1.0.30 does on Linux instead: it reads the device's
+`manufacturer`, `product` or `serial` file in `/sys/bus/usb/devices/`, and builds the session value
+from the bus number and device address. `ARTWINE_FALLBACK=1` forces the fallback with any libusb,
+for testing; `make test-fallback` compares both on every attached USB device (read-only, nothing is
+opened).
 
 ## Disclaimer
 

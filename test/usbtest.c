@@ -42,6 +42,18 @@ int main(int argc, char **argv)
     if (r) return 1;
     intptr_t n = get_device_list(ctx, &devs);
     printf("%d devices\n", (int)n);
+    /* device strings and session data without opening, as MiniFreak V does (libusb 1.0.30
+     * functions; with an older libusb or ARTWINE_FALLBACK=1 the bridge's fallbacks answer) */
+    typedef int (*dstr_t)(void *, int, char *, int);
+    typedef ULONG (*sess_t)(void *);
+    G(dstr_t, get_device_string); G(sess_t, get_session_data);
+    for (intptr_t i = 0; i < n; i++) {
+        struct dd d; char s[3][64]; int r3[3];
+        get_device_descriptor(devs[i], &d);
+        for (int t = 0; t < 3; t++) r3[t] = get_device_string(devs[i], t, s[t], sizeof s[t]);
+        printf("  %04x:%04x session=%lu manufacturer=%d \"%s\" product=%d \"%s\" serial=%d \"%s\"\n",
+               d.idVendor, d.idProduct, get_session_data(devs[i]), r3[0], s[0], r3[1], s[1], r3[2], s[2]);
+    }
     for (intptr_t i = 0; i < n; i++) {
         struct dd d; get_device_descriptor(devs[i], &d);
         if (d.idVendor != 0x1c75) continue;
