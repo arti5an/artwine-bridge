@@ -5,7 +5,7 @@
 # forwards to Linux libusb, so they can reach USB hardware under Wine.
 set -euo pipefail
 
-VERSION=0.1.0
+VERSION=0.2.0
 ME=$(basename "$0")
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 
@@ -71,7 +71,11 @@ pe_machine() {
     od -An -tx2 -j$((off + 4)) -N2 "$1" 2>/dev/null | tr -d ' '
 }
 
-is_bridge() { strings -el "$1" 2>/dev/null | grep -q -E '^(artwine|libusb_wine)\.so$'; }
+# grep, not strings: binutils is often missing on systems that never compile.
+# The bridge names its Linux half in UTF-16 (L"artwine.so"; libusb_wine.so in old builds).
+utf16() { printf '%s' "$1" | sed 's/./&\\x00/g'; }
+is_bridge() { LC_ALL=C grep -q -a -P "($(utf16 artwine.so)|$(utf16 libusb_wine.so))\\x00\\x00" "$1" 2>/dev/null; }
+libusb_names() { LC_ALL=C grep -a -o -E 'libusb_[a-z_0-9]+' "$1" | sort -u; }
 is_libusb1() { grep -q -a -m1 libusb_init "$1" 2>/dev/null; }
 
 # Every 64-bit libusb-1.0 DLL in the prefix, NUL-separated.
@@ -149,7 +153,7 @@ cmd_uninstall() {
 # Functions apps look up by name vs. functions the bridge exports.
 cmd_check() {
     local have wanted f missing any=0
-    have=$(strings -n 6 "$(libdir)/libusb.dll" | grep -x -E 'libusb_[a-z_0-9]+' | sort -u)
+    have=$(libusb_names "$(libdir)/libusb.dll")
     while IFS= read -r -d '' f; do
         # libusb compiled into the app (WinUSB/UsbDk backend inside) never loads libusb.dll
         if grep -q -a -E 'libusbK DLL is not available|UsbDkHelper\.dll' "$f"; then
@@ -157,7 +161,7 @@ cmd_check() {
             echo "static      $(short "$f")  (libusb built in; the bridge can't reach it)"
             continue
         fi
-        wanted=$(strings -n 6 "$f" | grep -x -E 'libusb_[a-z_0-9]+' | sort -u)
+        wanted=$(libusb_names "$f")
         [ -n "$wanted" ] || continue
         missing=$(comm -23 <(echo "$wanted") <(echo "$have"))
         if [ -n "$missing" ]; then

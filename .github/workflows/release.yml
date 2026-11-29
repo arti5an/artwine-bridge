@@ -1,0 +1,35 @@
+# Builds the ready-to-install download and attaches it to a GitHub release
+# when a version tag (v*) is pushed.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: |
+          sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed base-devel mingw-w64-gcc wine libusb pkgconf git github-cli
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the version
+        run: |
+          v=$(sed -n 's/^VERSION *:= *//p' Makefile)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Makefile says $v"; exit 1; }
+          grep -qx "VERSION=$v" artwine-bridge || { echo "artwine-bridge script version differs"; exit 1; }
+      - name: Build
+        run: make dist
+      - name: Show what the Linux side needs
+        run: objdump -T build/artwine.so | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Artwine Bridge ${GITHUB_REF_NAME#v}" \
+            --notes "Download \`artwine-bridge-${GITHUB_REF_NAME#v}-x86_64.tar.gz\`, unpack it and run \`sudo ./install.sh\`. See the README for details." \
+            build/*.tar.gz build/*.tar.gz.sha256

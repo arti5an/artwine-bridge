@@ -35,24 +35,42 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 ## Requirements
 
-- Wine 9 or newer, 64-bit prefix (tested with wine-staging 11.22)
+- Wine 9 or newer, 64-bit prefix (tested with wine-staging 11.22 and 11.23 on Arch, and WineHQ wine-staging 11.23 on Fedora 45)
 - libusb 1.0.30 or newer (needs `libusb_get_device_string`)
-- To build: `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`, libusb headers, and Wine's
-  `x86_64-windows` import libraries (`libwinecrt0.a`, `libntdll.a`)
-  - Arch: `sudo pacman -S --needed mingw-w64-gcc base-devel libusb wine`
-  - Fedora/Nobara with Fedora's own Wine: `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
-  - Fedora/Nobara with WineHQ's Wine (`/opt/wine-staging` etc.): the same without `wine-devel`. WineHQ's
-    package already includes the libraries, and Fedora's `wine-devel` conflicts with it
-  - The `.a` files in `x86_64-unix` have the same names but are the wrong kind; don't copy them
-  - `make` finds the Wine libraries itself; if it can't, run `make WINELIB=/path/to/wine/x86_64-windows`
 
 ## Install
+
+Download `artwine-bridge-<version>-x86_64.tar.gz` from the
+[latest release](https://github.com/ostropunk/artwine-bridge/releases/latest), then:
+
+```sh
+tar xzf artwine-bridge-*-x86_64.tar.gz
+cd artwine-bridge-*/
+sudo ./install.sh
+```
+
+No compiler needed. It installs to `/usr/local` and the udev rule to `/etc/udev/rules.d`.
+`sudo ./install.sh --uninstall` removes it again (run `artwine-bridge uninstall` first to put the original DLLs back).
+
+### Build it yourself
+
+Needs `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`, libusb headers, and Wine's
+`x86_64-windows` import libraries (`libwinecrt0.a`, `libntdll.a`):
+
+- Arch: `sudo pacman -S --needed mingw-w64-gcc base-devel libusb wine`
+- Fedora/Nobara with Fedora's own Wine: `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
+- Fedora/Nobara with WineHQ's Wine (`/opt/wine-staging` etc.): the same without `wine-devel`. WineHQ's
+  package already includes the libraries, and Fedora's `wine-devel` conflicts with it
+- The `.a` files in `x86_64-unix` have the same names but are the wrong kind; don't copy them
+- `make` finds the Wine libraries itself; if it can't, run `make WINELIB=/path/to/wine/x86_64-windows`
 
 ```sh
 make
 sudo make install            # or build the PKGBUILD in packaging/arch
 sudo udevadm control --reload
 ```
+
+### Then
 
 Unplug and replug the device so the udev rule gives your user access, then:
 
