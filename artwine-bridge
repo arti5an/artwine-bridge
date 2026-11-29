@@ -13,7 +13,7 @@ usage() {
     cat <<EOF
 $ME $VERSION — libusb for Windows apps under Wine
 
-usage: $ME [--prefix DIR] COMMAND
+usage: $ME [OPTIONS] COMMAND   (options may also come after the command)
 
 commands:
   status        list libusb.dll files in the prefix and whether they are bridged
@@ -36,17 +36,23 @@ EOF
 PREFIX=${WINEPREFIX:-$HOME/.wine}
 QUIET=0
 AUTO=1
+# Options may come before or after the command; unknown ones are an error, not ignored.
+ARGS=()
 while [ $# -gt 0 ]; do
     case $1 in
-        --prefix) PREFIX=$2; shift 2 ;;
+        --prefix) [ $# -ge 2 ] || { echo "$ME: --prefix needs a directory" >&2; exit 2; }
+                  PREFIX=$2; shift 2 ;;
         --prefix=*) PREFIX=${1#*=}; shift ;;
         -q|--quiet) QUIET=1; shift ;;
         --no-auto) AUTO=0; shift ;;
         -h|--help) usage; exit 0 ;;
         -V|--version) echo "$VERSION"; exit 0 ;;
-        *) break ;;
+        --) shift; ARGS+=("$@"); break ;;
+        -*) echo "$ME: unknown option: $1 (see $ME --help)" >&2; exit 2 ;;
+        *) ARGS+=("$1"); shift ;;
     esac
 done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 CMD=${1:-status}; shift || true
 PREFIX=$(readlink -f "$PREFIX")
 DRIVE="$PREFIX/drive_c"
@@ -139,9 +145,15 @@ check_wine() {
 }
 
 cmd_install() {
-    local lib f d changed=0
+    local lib f d changed=0 paused=0 u
     lib=$(libdir)
     check_wine
+    # Pause the watcher while we write the DLLs, so it doesn't react to our own changes
+    # (another copy of artwine-bridge behind the watcher would otherwise put its build back).
+    u=$(unit_name)
+    if have_systemd && systemctl --user is-active -q "$u.path"; then
+        systemctl --user stop "$u.path" && paused=1
+    fi
     while IFS= read -r -d '' f; do
         d=$(dirname "$f")
         if cmp -s "$f" "$lib/libusb.dll" && cmp -s "$d/artwine.so" "$lib/artwine.so"; then
@@ -156,6 +168,7 @@ cmd_install() {
         changed=1
     done < <(find_dlls)
     [ $changed = 1 ] && say "restart the apps that use these DLLs"
+    [ $paused = 1 ] && systemctl --user --no-block start "$u.path"
     if [ $AUTO = 1 ] && have_systemd && [ ! -e "$(auto_marker)" ]; then
         auto_enable
     fi
@@ -297,6 +310,9 @@ cmd_devices() {
     [ $found = 1 ] || echo "no Arturia USB device found: connect it with a USB cable and turn it on"
 }
 
+case $CMD in auto) [ $# -le 1 ] || die "auto takes on, off or nothing, not: $*" ;;
+    *) [ $# -eq 0 ] || die "$CMD takes no arguments, got: $* (see $ME --help)" ;;
+esac
 case $CMD in
     status) cmd_status ;;
     install) cmd_install ;;
@@ -305,5 +321,5 @@ case $CMD in
     auto) cmd_auto "$@" ;;
     devices) cmd_devices ;;
     help) usage ;;
-    *) usage >&2; exit 2 ;;
+    *) echo "$ME: unknown command: $CMD" >&2; echo >&2; usage >&2; exit 2 ;;
 esac
