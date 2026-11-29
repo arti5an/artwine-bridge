@@ -1,12 +1,12 @@
 # Maintainer: ostropunk
 pkgname=artwine-bridge
-pkgver=0.2.1
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Let Windows music software in Wine (Arturia MiniFreak V and others) reach USB hardware through Linux libusb'
 arch=('x86_64')
 url='https://github.com/ostropunk/artwine-bridge'
 license=('LGPL-2.1-or-later')
-depends=('wine' 'libusb>=1.0.30' 'bash')
+depends=('wine' 'libusb>=1.0.27' 'bash')
 makedepends=('git' 'mingw-w64-gcc' 'pkgconf')
 install=artwine-bridge.install
 source=("git+$url.git#tag=v$pkgver")
