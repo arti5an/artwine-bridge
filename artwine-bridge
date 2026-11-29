@@ -113,6 +113,11 @@ cmd_status() {
 cmd_install() {
     local lib f d changed=0
     lib=$(libdir)
+    case $PREFIX in */.var/app/*)
+        echo "warning: $PREFIX belongs to a Flatpak app (such as Bottles)." >&2
+        echo "  The bridge can't work there yet: the Flatpak runtime's libusb is older than 1.0.30," >&2
+        echo "  so the app would see no hardware. Use Wine from your distribution or WineHQ instead." >&2 ;;
+    esac
     while IFS= read -r -d '' f; do
         d=$(dirname "$f")
         if cmp -s "$f" "$lib/libusb.dll" && cmp -s "$d/artwine.so" "$lib/artwine.so"; then
@@ -251,11 +256,12 @@ cmd_auto() {
 }
 
 cmd_devices() {
-    local d vid pid name node
+    local d vid pid name node found=0
     for d in /sys/bus/usb/devices/*; do
         [ -f "$d/idVendor" ] || continue
         vid=$(cat "$d/idVendor"); pid=$(cat "$d/idProduct")
         case $vid in 1c75) ;; *) continue ;; esac
+        found=1
         name=$(cat "$d/product" 2>/dev/null || echo "?")
         node=$(printf '/dev/bus/usb/%03d/%03d' "$(cat "$d/busnum")" "$(cat "$d/devnum")")
         if [ -r "$node" ] && [ -w "$node" ]; then
@@ -264,6 +270,7 @@ cmd_devices() {
             echo "no access  $vid:$pid $name  (install udev/70-artwine-arturia.rules, then replug)"
         fi
     done
+    [ $found = 1 ] || echo "no Arturia USB device found: connect it with a USB cable and turn it on"
 }
 
 case $CMD in

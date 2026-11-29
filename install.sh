@@ -16,6 +16,8 @@ DOCDIR=$PREFIX/share/doc/artwine-bridge
 RULE=/etc/udev/rules.d/70-artwine-arturia.rules
 
 die() { echo "install.sh: $*" >&2; exit 1; }
+# Never stop silently: name the line if any unexpected command fails.
+trap 'rc=$?; echo "install.sh: stopped at line $LINENO (exit $rc); nothing more was installed. Please report this." >&2' ERR
 
 [ "$(id -u)" = 0 ] || die "run it as root: sudo $0 $*"
 
@@ -34,7 +36,9 @@ for f in build/libusb.dll build/artwine.so artwine-bridge udev/70-artwine-arturi
 done
 
 # The Linux side needs libusb 1.0.30 or newer (libusb_get_device_string).
-lib=$(ldconfig -p 2>/dev/null | awk '/libusb-1\.0\.so\.0 .*x86-64/ {print $NF; exit}')
+# awk reads the whole list: quitting early makes a long ldconfig list (Nobara: 178 KB)
+# die of SIGPIPE, which pipefail turns into a silent exit.
+lib=$(ldconfig -p 2>/dev/null | awk '/libusb-1\.0\.so\.0 .*x86-64/ && !lib {lib = $NF} END {print lib}')
 if [ -z "$lib" ]; then
     die "libusb not found. Install it: Arch 'pacman -S libusb', Fedora/Nobara 'dnf install libusb1', Debian/Ubuntu 'apt install libusb-1.0-0'"
 elif ! grep -q libusb_get_device_string "$(readlink -f "$lib")"; then
@@ -56,7 +60,8 @@ fi
 command -v artwine-bridge >/dev/null || echo "Note: $BINDIR is not in your PATH; run $BINDIR/artwine-bridge"
 cat <<EOF
 Artwine Bridge installed in $PREFIX.
-Next, as your normal user (not sudo):
+Next, connect the device by USB and turn it on (if it was already connected, unplug and
+replug it), then as your normal user (not sudo):
   artwine-bridge devices    # your Arturia device should say "ok"
   artwine-bridge install    # bridges the apps in ~/.wine
 Then restart the Arturia app.

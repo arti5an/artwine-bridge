@@ -32,10 +32,14 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | MiniFreak V VST3 through yabridge 5.1.1 | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer (see below) |
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
 | MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
+| Flatpak Wine (Bottles 67.7, GNOME 50 runtime) | **Doesn't work**: the runtime's libusb is older than 1.0.30, so the app sees no hardware. `artwine-bridge install` warns about it |
 
 ## Requirements
 
-- Wine 9 or newer, 64-bit prefix (tested with wine-staging 11.22 and 11.23 on Arch, and WineHQ wine-staging 11.23 on Fedora 45)
+- Wine 9 or newer, 64-bit prefix, from your distribution or WineHQ (tested with wine-staging 11.22 and
+  11.23 on Arch, WineHQ wine-staging 11.23 on Fedora 44 and 45, and the wine-staging 11.17 that comes
+  with Nobara 44). Check with `wine --version`. Flatpak Wine such as Bottles doesn't work (see Status)
+- The Arturia app already installed in that Wine prefix, for example MiniFreak V through Arturia Software Center
 - libusb 1.0.30 or newer (needs `libusb_get_device_string`). The package is `libusb` on Arch,
   `libusb1` on Fedora/Nobara (not `libusb`, which is the old 0.1 library) and `libusb-1.0-0` on
   Debian/Ubuntu. Fedora 44 shipped with 1.0.29; 1.0.30 comes with its updates
@@ -43,19 +47,63 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 ## Install
 
-Download `artwine-bridge-<version>-x86_64.tar.gz` from the
-[latest release](https://github.com/ostropunk/artwine-bridge/releases/latest), then:
+Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GNOME). Text after
+`#` is a comment; you don't need to type it.
 
-```sh
-tar xzf artwine-bridge-*-x86_64.tar.gz
-cd artwine-bridge-*/
-sudo ./install.sh
-```
+1. **Download.** If `~/Downloads` has an earlier Artwine Bridge download, remove it first, so the
+   commands below only find the new one: `rm -rf ~/Downloads/artwine-bridge-*`. Then download
+   `artwine-bridge-<version>-x86_64.tar.gz` from the
+   [latest release](https://github.com/ostropunk/artwine-bridge/releases/latest). Your browser saves
+   it in `~/Downloads`. Unpack it there and go into the new folder:
 
-No compiler needed. It installs to `/usr/local` and the udev rule to `/etc/udev/rules.d`.
-It ends with "Artwine Bridge installed in /usr/local". If it stops before that, it says why,
-usually that libusb is missing or older than 1.0.30 (see [Requirements](#requirements)).
-`sudo ./install.sh --uninstall` removes it again (run `artwine-bridge uninstall` first to put the original DLLs back).
+   ```sh
+   cd ~/Downloads
+   tar xzf artwine-bridge-*-x86_64.tar.gz
+   cd artwine-bridge-*/
+   ```
+
+2. **Install** it. No compiler is needed:
+
+   ```sh
+   sudo ./install.sh
+   ```
+
+   `sudo` asks for your password, and nothing shows while you type it; that's normal. It installs
+   to `/usr/local` and a udev rule (which lets your user open the device) to `/etc/udev/rules.d`.
+   It should end with **"Artwine Bridge installed in /usr/local"**. If it stops before that, it
+   says why, usually that libusb is missing or older than 1.0.30 (see [Requirements](#requirements)).
+   Fix that and run it again.
+
+3. **Connect the synth** with a USB cable and turn it on. If it was already connected, unplug it
+   and plug it back in, so the new udev rule applies. Then check that you can reach it:
+
+   ```sh
+   artwine-bridge devices
+   ```
+
+   - `ok         1c75:0602 MiniFreak`: ready.
+   - `no access`: unplug and replug the device, then try again.
+   - `no Arturia USB device found`: check the cable and that the device is on.
+
+4. **Bridge your Arturia apps:**
+
+   ```sh
+   artwine-bridge install
+   ```
+
+   This bridges every Arturia app in `~/.wine`, Wine's default prefix. If you installed the
+   Arturia app in another prefix (your own `WINEPREFIX`, or a Lutris prefix), add
+   `--prefix /path/to/that/prefix`. Each line should say `bridged`.
+
+5. **Restart the Arturia app**: close it if it's running, then start it from your app menu or
+   with, for example:
+
+   ```sh
+   wine "C:\Program Files\Arturia\MiniFreak V\MiniFreak V.exe"
+   ```
+
+To remove it again: `artwine-bridge uninstall` (puts the original DLLs back), then
+`sudo ./install.sh --uninstall` from the unpacked folder.
 
 ### Build it yourself
 
@@ -75,16 +123,8 @@ sudo make install            # or build the PKGBUILD in packaging/arch
 sudo udevadm control --reload
 ```
 
-### Then
-
-Unplug and replug the device so the udev rule gives your user access, then:
-
-```sh
-artwine-bridge devices       # ok 1c75:0602 MiniFreak
-artwine-bridge install       # bridges every 64-bit libusb.dll in ~/.wine
-```
-
-Restart the Arturia app.
+Then continue with step 3 of [Install](#install): connect the synth, `artwine-bridge devices`,
+`artwine-bridge install`, and restart the Arturia app.
 
 ## Usage
 
@@ -162,6 +202,9 @@ Only log while debugging. A linked MiniFreak makes about 1,000 USB calls a secon
 one slows the app enough to notice: for example, the first on-screen key press after a preset change
 gets lost.
 
+- `artwine-bridge: command not found`: `sudo ./install.sh` didn't finish. Run it again from the
+  unpacked folder and read what it prints; it names the problem. Version 0.2.0 could stop without
+  a message on systems with many libraries (such as Nobara); 0.2.1 fixes that.
 - `open ... LIBUSB_ERROR_ACCESS`: the udev rule isn't active. Run `artwine-bridge devices`, then replug.
 - App crashes on start after an update: run `artwine-bridge check` and open an issue with its output.
 - "Unsupported sample rate" in MiniFreak V: this isn't a bridge problem. Wine can't
