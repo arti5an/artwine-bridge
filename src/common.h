@@ -12,75 +12,83 @@ struct bridge_args {
     int64_t ret;
 };
 
+/* Every function the PE half can call, in id order. X(name) gives F_name and a name
+ * for logs. Add new ones at the end so ids stay stable. */
+#define BRIDGE_FUNCS \
+    X(init_context) \
+    X(exit) \
+    X(set_debug) \
+    X(get_device_list) \
+    X(free_device_list) \
+    X(ref_device) \
+    X(unref_device) \
+    X(get_device_descriptor) \
+    X(get_active_config_descriptor) \
+    X(get_config_descriptor) \
+    X(free_config_descriptor) \
+    X(get_bus_number) \
+    X(get_device_address) \
+    X(get_device_speed) \
+    X(get_port_number) \
+    X(get_port_numbers) \
+    X(get_port_path) \
+    X(get_parent) \
+    X(open) \
+    X(close) \
+    X(get_device) \
+    X(get_configuration) \
+    X(set_configuration) \
+    X(claim_interface) \
+    X(release_interface) \
+    X(set_interface_alt_setting) \
+    X(clear_halt) \
+    X(reset_device) \
+    X(kernel_driver_active) \
+    X(detach_kernel_driver) \
+    X(attach_kernel_driver) \
+    X(set_auto_detach_kernel_driver) \
+    X(control_transfer) \
+    X(bulk_transfer) \
+    X(interrupt_transfer) \
+    X(get_string_descriptor_ascii) \
+    X(handle_events_timeout) \
+    X(handle_events_timeout_completed) \
+    X(hotplug_register) \
+    X(hotplug_deregister) \
+    X(hotplug_pop) \
+    X(error_name) \
+    X(strerror) \
+    X(get_version) \
+    X(has_capability) \
+    X(open_device_with_vid_pid) \
+    X(get_max_packet_size) \
+    X(get_device_string) \
+    X(get_session_data) \
+    X(get_config_descriptor_by_value) \
+    X(get_max_iso_packet_size) \
+    X(get_max_alt_packet_size) \
+    X(xfer_alloc) \
+    X(xfer_free) \
+    X(xfer_submit) \
+    X(xfer_cancel) \
+    X(xfer_pop) \
+    X(get_next_timeout) \
+    X(event_handler_active) \
+    X(event_handling_ok) \
+    X(try_lock_events) \
+    X(lock_events) \
+    X(unlock_events) \
+    X(lock_event_waiters) \
+    X(unlock_event_waiters) \
+    X(wait_for_event) \
+    X(handle_events_locked) \
+    X(interrupt_event_handler) \
+    X(trace)
+
 enum bridge_func {
-    F_init_context,
-    F_exit,
-    F_set_debug,
-    F_get_device_list,
-    F_free_device_list,
-    F_ref_device,
-    F_unref_device,
-    F_get_device_descriptor,
-    F_get_active_config_descriptor,
-    F_get_config_descriptor,
-    F_free_config_descriptor,
-    F_get_bus_number,
-    F_get_device_address,
-    F_get_device_speed,
-    F_get_port_number,
-    F_get_port_numbers,
-    F_get_port_path,
-    F_get_parent,
-    F_open,
-    F_close,
-    F_get_device,
-    F_get_configuration,
-    F_set_configuration,
-    F_claim_interface,
-    F_release_interface,
-    F_set_interface_alt_setting,
-    F_clear_halt,
-    F_reset_device,
-    F_kernel_driver_active,
-    F_detach_kernel_driver,
-    F_attach_kernel_driver,
-    F_set_auto_detach_kernel_driver,
-    F_control_transfer,
-    F_bulk_transfer,
-    F_interrupt_transfer,
-    F_get_string_descriptor_ascii,
-    F_handle_events_timeout,
-    F_handle_events_timeout_completed,
-    F_hotplug_register,
-    F_hotplug_deregister,
-    F_hotplug_pop,
-    F_error_name,
-    F_strerror,
-    F_get_version,
-    F_has_capability,
-    F_open_device_with_vid_pid,
-    F_get_max_packet_size,
-    F_get_device_string,
-    F_get_session_data,
-    F_get_config_descriptor_by_value,
-    F_get_max_iso_packet_size,
-    F_get_max_alt_packet_size,
-    F_xfer_alloc,
-    F_xfer_free,
-    F_xfer_submit,
-    F_xfer_cancel,
-    F_xfer_pop,
-    F_get_next_timeout,
-    F_event_handler_active,
-    F_event_handling_ok,
-    F_try_lock_events,
-    F_lock_events,
-    F_unlock_events,
-    F_lock_event_waiters,
-    F_unlock_event_waiters,
-    F_wait_for_event,
-    F_handle_events_locked,
-    F_interrupt_event_handler,
+#define X(n) F_##n,
+    BRIDGE_FUNCS
+#undef X
     F_COUNT
 };
 

@@ -33,6 +33,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
 | MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
 | Bottles 67.7 (Flatpak) with a Wine 11.2+ runner | **Probably works**: the bridge loads and sees USB devices with a kron4ek wine-11.22 staging runner. Tested in a VM only, not yet with an Arturia device. The default runner (soda 11.0) is too old; `artwine-bridge install` warns about it |
+| Turning the synth off and on while MiniFreak V 5.1.1 is linked | **Partly**: since 0.3.1 MiniFreak V notices the synth leaving and coming back, closes the old connection and opens the new one. It then shows "Update required", although the synth answers exactly as at a normal start. This seems to happen inside MiniFreak V (Arturia also advises restarting MiniFreak V after the synth restarts). Restart MiniFreak V to link again |
 | libusb older than 1.0.30 (Ubuntu 24.04, Fedora 44 without updates, Flatpak runtimes) | **Probably works**: the bridge uses its own fallback for the two libusb 1.0.30 functions MiniFreak V needs. It gave the same results as libusb 1.0.30 on every device tested, including a MiniFreak. With the fallback forced (`ARTWINE_FALLBACK=1`), MiniFreak V 5.1.1 linked to a MiniFreak and presets and knobs followed both ways. Not yet tried with a synth on a system that really has an older libusb |
 
 ## Requirements
@@ -178,8 +179,10 @@ What to expect:
 4. Restart MiniFreak V (software). It should report the firmware as up to date. If Link doesn't connect,
    restart both the synth and MiniFreak V (software) once more.
 
-The errors in steps 1 and 3 come from MiniFreak V not finding the synth after it restarts. The
-bridge sees the synth leave and come back, but the app never reconnects to it.
+The errors in steps 1 and 3 came from MiniFreak V not finding the synth after it restarts: up to
+0.3.0 the bridge passed the "device left" and "arrived" events to the app in a way it ignored.
+Since 0.3.1 MiniFreak V reacts to them (see Status), which may also help firmware updates, but no
+update has been tried with 0.3.1 yet, so expect the errors above.
 
 ## yabridge and vstbridge
 
@@ -210,6 +213,10 @@ ARTWINE_LOG=/tmp/artwine.log wine "C:\Program Files\Arturia\MiniFreak V\MiniFrea
 Only log while debugging. A linked MiniFreak makes about 1,000 USB calls a second, and logging each
 one slows the app enough to notice: for example, the first on-screen key press after a preset change
 gets lost.
+
+Add `ARTWINE_TRACE=1` to also log every other libusb call the app makes (with its first arguments
+and result), what its hotplug callbacks return, and the first 64 bytes of each bulk transfer. The
+log grows fast; use it for a short test only.
 
 - `artwine-bridge: command not found`: `sudo ./install.sh` didn't finish. Run it again from the
   unpacked folder and read what it prints; it names the problem. Version 0.2.0 could stop without
@@ -268,7 +275,10 @@ gets lost.
 Both halves run in the same 64-bit process, so device handles and descriptor
 pointers pass through unchanged. Only Windows' 32-bit `timeval` and `long` are
 converted. Hotplug callbacks are queued on the Linux side and run on the
-app's own thread the next time it handles libusb events.
+app's own thread the next time it handles libusb events or finishes a synchronous transfer (libusb
+handles events inside those too, and MiniFreak V does most of its work with them). Like libusb, the
+bridge passes the callback the device's real context, even when the app registered with the default
+(`NULL`) context; MiniFreak V ignores the events otherwise.
 
 MiniFreak V uses two functions that are new in libusb 1.0.30: `libusb_get_device_string` and
 `libusb_get_session_data`. `artwine.so` links to them weakly. With an older libusb (1.0.27 to 1.0.29)

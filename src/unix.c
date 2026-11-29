@@ -65,6 +65,7 @@ struct hp_event {
     int slot;
     int event;
     libusb_device *dev;
+    libusb_context *ctx;  /* the real context, which libusb passes to callbacks (never NULL) */
 };
 static pthread_mutex_t hp_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct hp_event *hp_head, *hp_tail;
@@ -72,12 +73,12 @@ static struct hp_event *hp_head, *hp_tail;
 static int LIBUSB_CALL hp_native_cb(libusb_context *ctx, libusb_device *dev,
                                     libusb_hotplug_event event, void *user)
 {
-    (void)ctx;
     struct hp_event *e = calloc(1, sizeof(*e));
     if (!e) return 0;
     e->slot = (int)(intptr_t)user;
     e->event = event;
     e->dev = libusb_ref_device(dev);
+    e->ctx = ctx;
     pthread_mutex_lock(&hp_lock);
     if (hp_tail) hp_tail->next = e; else hp_head = e;
     hp_tail = e;
@@ -252,10 +253,18 @@ static NTSTATUS f_control_transfer(struct bridge_args *args)
 }
 static NTSTATUS f_bulk_transfer(struct bridge_args *args)
 {
-    int *xfer = P(4);
+    static int trace = -1;
+    int *xfer = P(4), n, i;
+    char hex[3 * 64 + 1] = "";
+    if (trace < 0) trace = getenv("ARTWINE_TRACE") != NULL;
     args->ret = libusb_bulk_transfer(P(0), (uint8_t)args->a[1], P(2), I(3), xfer, U(5));
-    blog("bulk_transfer ep=%02x len=%d -> %lld (%d bytes)", (unsigned)(uint8_t)args->a[1], I(3),
-         (long long)args->ret, xfer ? *xfer : -1);
+    /* with ARTWINE_TRACE, also the first bytes sent or received */
+    n = xfer && *xfer > 0 ? *xfer : 0;
+    if (n > 64) n = 64;
+    if (trace)
+        for (i = 0; i < n; i++) snprintf(hex + 3 * i, 4, " %02x", ((unsigned char *)P(2))[i]);
+    blog("bulk_transfer ep=%02x len=%d -> %lld (%d bytes)%s", (unsigned)(uint8_t)args->a[1], I(3),
+         (long long)args->ret, xfer ? *xfer : -1, hex);
     return 0;
 }
 static NTSTATUS f_interrupt_transfer(struct bridge_args *args)
@@ -268,15 +277,29 @@ static NTSTATUS f_get_string_descriptor_ascii(struct bridge_args *args)
     args->ret = libusb_get_string_descriptor_ascii(P(0), (uint8_t)args->a[1], P(2), I(3));
     return 0;
 }
+/* Log how often the app handles events, at most once every 5 seconds per kind. */
+static void count_events_call(const char *kind, int *n, time_t *since)
+{
+    time_t now;
+    pthread_once(&log_once, log_open);
+    if (!logf) return;
+    now = time(NULL);
+    if (++*n == 1 && !*since) { *since = now; blog("%s: first call", kind); return; }
+    if (now - *since >= 5) { blog("%s: %d calls in %lds", kind, *n, (long)(now - *since)); *n = 0; *since = now; }
+}
 static NTSTATUS f_handle_events_timeout(struct bridge_args *args)
 {
+    static int n; static time_t since;
     struct timeval tv = { (time_t)(int64_t)args->a[1], (suseconds_t)(int64_t)args->a[2] };
+    count_events_call("handle_events_timeout", &n, &since);
     args->ret = libusb_handle_events_timeout(P(0), &tv);
     return 0;
 }
 static NTSTATUS f_handle_events_timeout_completed(struct bridge_args *args)
 {
+    static int n; static time_t since;
     struct timeval tv = { (time_t)(int64_t)args->a[1], (suseconds_t)(int64_t)args->a[2] };
+    count_events_call("handle_events_timeout_completed", &n, &since);
     args->ret = libusb_handle_events_timeout_completed(P(0), &tv, P(3));
     return 0;
 }
@@ -293,7 +316,8 @@ static NTSTATUS f_hotplug_deregister(struct bridge_args *args)
     libusb_hotplug_deregister_callback(P(0), I(1));
     return 0;
 }
-/* a[0]=out slot*, a[1]=out event*, a[2]=out dev**; ret 1 if an event was popped */
+/* a[0]=out slot*, a[1]=out event*, a[2]=out dev**, a[3]=out ctx**; ret 1 if an event was
+ * popped */
 static NTSTATUS f_hotplug_pop(struct bridge_args *args)
 {
     pthread_mutex_lock(&hp_lock);
@@ -308,6 +332,9 @@ static NTSTATUS f_hotplug_pop(struct bridge_args *args)
     *(int *)P(0) = e->slot;
     *(int *)P(1) = e->event;
     *(libusb_device **)P(2) = e->dev; /* caller unrefs */
+    *(libusb_context **)P(3) = e->ctx;
+    blog("hotplug delivered to app slot=%d event=%d dev=%p ctx=%p", e->slot, e->event, (void *)e->dev,
+         (void *)e->ctx);
     free(e);
     args->ret = 1;
     return 0;
@@ -517,19 +544,39 @@ static NTSTATUS f_lock_event_waiters(struct bridge_args *args) { libusb_lock_eve
 static NTSTATUS f_unlock_event_waiters(struct bridge_args *args) { libusb_unlock_event_waiters(P(0)); return 0; }
 static NTSTATUS f_wait_for_event(struct bridge_args *args)
 {
+    static int n; static time_t since;
     struct timeval tv;
     tv_in(args, 1, &tv);
+    count_events_call("wait_for_event", &n, &since);
     args->ret = libusb_wait_for_event(P(0), args->a[3] ? &tv : NULL);
     return 0;
 }
 static NTSTATUS f_handle_events_locked(struct bridge_args *args)
 {
+    static int n; static time_t since;
     struct timeval tv;
     tv_in(args, 1, &tv);
+    count_events_call("handle_events_locked", &n, &since);
     args->ret = libusb_handle_events_locked(P(0), &tv);
     return 0;
 }
 static NTSTATUS f_interrupt_event_handler(struct bridge_args *args) { libusb_interrupt_event_handler(P(0)); return 0; }
+
+/* ARTWINE_TRACE=1 (with ARTWINE_LOG): the PE half reports each call it made, with its
+ * first arguments and result. a[0]=function id, a[1]=result, a[2..4]=the call's a[0..2]. */
+static const char *const func_names[F_COUNT] = {
+#define X(n) #n,
+    BRIDGE_FUNCS
+#undef X
+};
+static NTSTATUS f_trace(struct bridge_args *args)
+{
+    unsigned id = (unsigned)args->a[0];
+    blog("trace %s(%#llx, %#llx, %#llx) -> %lld", id < F_COUNT ? func_names[id] : "?",
+         (unsigned long long)args->a[2], (unsigned long long)args->a[3],
+         (unsigned long long)args->a[4], (long long)(int64_t)args->a[1]);
+    return 0;
+}
 
 __attribute__((visibility("default"))) const unixlib_entry_t __wine_unix_call_funcs[F_COUNT] = {
     [F_init_context] = (unixlib_entry_t)f_init_context,
@@ -600,4 +647,5 @@ __attribute__((visibility("default"))) const unixlib_entry_t __wine_unix_call_fu
     [F_wait_for_event] = (unixlib_entry_t)f_wait_for_event,
     [F_handle_events_locked] = (unixlib_entry_t)f_handle_events_locked,
     [F_interrupt_event_handler] = (unixlib_entry_t)f_interrupt_event_handler,
+    [F_trace] = (unixlib_entry_t)f_trace,
 };

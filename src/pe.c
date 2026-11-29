@@ -20,7 +20,7 @@ extern NTSTATUS WINAPI __wine_load_unix_lib(const UNICODE_STRING *name, UINT64 *
 #define HOTPLUG_DEREGISTER 1
 
 static unixlib_handle_t unix_handle;
-static BOOL unix_loaded;
+static BOOL unix_loaded, trace_on;
 static INIT_ONCE load_once = INIT_ONCE_STATIC_INIT;
 
 static BOOL CALLBACK load_unix(INIT_ONCE *once, void *param, void **ctx)
@@ -43,7 +43,25 @@ static BOOL CALLBACK load_unix(INIT_ONCE *once, void *param, void **ctx)
     RtlInitUnicodeString(&name, nt);
     unix_loaded = !__wine_load_unix_lib(&name, &lib, &unix_handle);
     if (!unix_loaded) OutputDebugStringW(L"artwine-bridge: failed to load artwine.so\n");
+    trace_on = GetEnvironmentVariableA("ARTWINE_TRACE", NULL, 0) > 0;
     return TRUE;
+}
+
+/* With ARTWINE_TRACE set, log every call except the ones that are already logged or are
+ * made thousands of times a second. */
+static BOOL traced(unsigned id)
+{
+    switch (id) {
+    case F_control_transfer: case F_bulk_transfer: case F_interrupt_transfer:
+    case F_hotplug_pop: case F_xfer_pop: case F_xfer_submit: case F_xfer_alloc: case F_xfer_free:
+    case F_handle_events_timeout: case F_handle_events_timeout_completed: case F_get_next_timeout:
+    case F_event_handler_active: case F_event_handling_ok: case F_try_lock_events: case F_lock_events:
+    case F_unlock_events: case F_lock_event_waiters: case F_unlock_event_waiters:
+    case F_wait_for_event: case F_handle_events_locked: case F_trace:
+        return FALSE;
+    default:
+        return TRUE;
+    }
 }
 
 static INT64 call(unsigned id, struct bridge_args *a)
@@ -51,6 +69,10 @@ static INT64 call(unsigned id, struct bridge_args *a)
     InitOnceExecuteOnce(&load_once, load_unix, NULL, NULL);
     if (!unix_loaded) return LIBUSB_ERROR_NOT_SUPPORTED;
     __wine_unix_call_dispatcher(unix_handle, id, a);
+    if (trace_on && traced(id)) {
+        struct bridge_args t = { { id, (UINT64)a->ret, a->a[0], a->a[1], a->a[2] }, 0 };
+        __wine_unix_call_dispatcher(unix_handle, F_trace, &t);
+    }
     return a->ret;
 }
 
@@ -72,18 +94,24 @@ static DWORD hp_tls = TLS_OUT_OF_INDEXES;
 
 static void hotplug_drain_locked(void)
 {
-    int slot, event;
-    void *dev;
+    int slot, event, r = 0;
+    void *dev, *real_ctx;
 
-    while (CALL(F_hotplug_pop, A(&slot), A(&event), A(&dev)) == 1) {
+    while (CALL(F_hotplug_pop, A(&slot), A(&event), A(&dev), A(&real_ctx)) == 1) {
         hotplug_cb cb = NULL;
-        void *ctx = NULL, *user = NULL;
+        void *user = NULL;
         EnterCriticalSection(&hp_cs);
         if (slot >= 0 && slot < MAX_HOTPLUG && hp[slot].used) {
-            cb = hp[slot].cb; ctx = hp[slot].ctx; user = hp[slot].user;
+            cb = hp[slot].cb; user = hp[slot].user;
         }
         LeaveCriticalSection(&hp_cs);
-        if (cb && cb(ctx, dev, event, user) == HOTPLUG_DEREGISTER) {
+        /* Like libusb, pass the device's real context, not the NULL the app may have registered with. */
+        if (cb) r = cb(real_ctx, dev, event, user);
+        if (cb && trace_on) {
+            struct bridge_args t = { { F_hotplug_pop, (UINT64)(INT64)r, (UINT64)slot, (UINT64)event, A(dev) }, 0 };
+            __wine_unix_call_dispatcher(unix_handle, F_trace, &t);
+        }
+        if (cb && r == HOTPLUG_DEREGISTER) {
             EnterCriticalSection(&hp_cs);
             if (hp[slot].used) {
                 CALL(F_hotplug_deregister, A(hp[slot].ctx), hp[slot].native);
@@ -243,20 +271,30 @@ EXPORT int libusb_set_auto_detach_kernel_driver(void *handle, int enable)
 {
     return (int)CALL(F_set_auto_detach_kernel_driver, A(handle), enable);
 }
+/* Synchronous transfers handle libusb events while they wait, so in real libusb hotplug
+ * callbacks (a device leaving, for example) run inside them. Apps that only do synchronous
+ * transfers, like MiniFreak V, never call libusb_handle_events; deliver queued events here,
+ * or they never learn that the device left and came back. */
 EXPORT int libusb_control_transfer(void *handle, UINT8 type, UINT8 req, UINT16 value, UINT16 index,
                                    unsigned char *data, UINT16 len, unsigned int timeout)
 {
-    return (int)CALL(F_control_transfer, A(handle), type, req, value, index, A(data), len, timeout);
+    int r = (int)CALL(F_control_transfer, A(handle), type, req, value, index, A(data), len, timeout);
+    drain_events();
+    return r;
 }
 EXPORT int libusb_bulk_transfer(void *handle, unsigned char ep, unsigned char *data, int len,
                                 int *transferred, unsigned int timeout)
 {
-    return (int)CALL(F_bulk_transfer, A(handle), ep, A(data), (UINT64)(INT64)len, A(transferred), timeout);
+    int r = (int)CALL(F_bulk_transfer, A(handle), ep, A(data), (UINT64)(INT64)len, A(transferred), timeout);
+    drain_events();
+    return r;
 }
 EXPORT int libusb_interrupt_transfer(void *handle, unsigned char ep, unsigned char *data, int len,
                                      int *transferred, unsigned int timeout)
 {
-    return (int)CALL(F_interrupt_transfer, A(handle), ep, A(data), (UINT64)(INT64)len, A(transferred), timeout);
+    int r = (int)CALL(F_interrupt_transfer, A(handle), ep, A(data), (UINT64)(INT64)len, A(transferred), timeout);
+    drain_events();
+    return r;
 }
 EXPORT int libusb_get_string_descriptor_ascii(void *handle, UINT8 index, unsigned char *data, int len)
 {
