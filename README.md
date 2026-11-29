@@ -136,6 +136,36 @@ gets lost.
 - "Unsupported sample rate" in MiniFreak V: this isn't a bridge problem. Wine can't
   open multichannel interfaces in some layouts (for example 4.0 surround, or
   14-channel inputs). Choose a stereo device, or create one in PipeWire.
+  For example, a stereo input from inputs 1–2 of a 14-channel interface, saved as
+  `~/.config/pipewire/pipewire.conf.d/51-stereo-in.conf`:
+
+  ```
+  context.modules = [
+    { name = libpipewire-module-loopback
+      args = {
+        node.description = "Stereo In"
+        capture.props = {
+          node.name         = "stereo_in.capture"
+          audio.position    = [ AUX0 AUX1 ]
+          target.object     = "alsa_input.usb-..."   # from: pactl list short sources
+          stream.dont-remix = true
+          node.passive      = true
+        }
+        playback.props = {
+          node.name      = "stereo_in"
+          media.class    = "Audio/Source"
+          audio.position = [ FL FR ]
+        }
+      }
+    }
+  ]
+  ```
+
+  Restart PipeWire (`systemctl --user restart pipewire`), then choose "Stereo In" in the app, or make
+  it the default input with `pactl set-default-source stereo_in`. For output, swap the two
+  sides: `media.class = "Audio/Sink"` on capture, and `target.object` plus the
+  interface's channels (e.g. `[ FL FR ]`) on playback. MiniFreak V 5.1 also opens an input,
+  so both may need a stereo device.
 
 ## Safety
 
