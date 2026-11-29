@@ -31,7 +31,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | MiniFreak V VST3 in REAPER through [vstbridge](https://github.com/rations/vstbridge) 0.0.5 | **Sync works** |
 | MiniFreak V VST3 through yabridge 5.1.1 | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer (see below) |
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
-| Firmware update (DFU) | **Untested.** Don't flash firmware through the bridge yet |
+| MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
 
 ## Requirements
 
@@ -100,6 +100,32 @@ artwine-bridge [--prefix DIR] [--no-auto] status | install | uninstall | check |
 - `devices` shows Arturia USB devices and whether your user can open them.
 
 The default prefix is `$WINEPREFIX`, or `~/.wine` if that isn't set.
+
+## Firmware updates
+
+Tested once: a MiniFreak went from firmware 5.0 to 5.0.1 through MiniFreak V 5.1.1 standalone.
+Every block was written without errors. It's still a single test. Flashing firmware is the riskiest
+thing you can do through the bridge: if it fails halfway, the device may not start. Know your
+device's recovery mode before you try. On the MiniFreak, hold **Shift + Oct −** while powering on.
+
+> **You flash firmware entirely at your own risk.** The author takes no responsibility whatsoever
+> for a broken, unbootable or otherwise damaged device. If you can, update from Windows or macOS
+> instead.
+
+What to expect:
+
+1. MiniFreak V downloads the firmware from Arturia, then restarts the synth into its updater (it
+   shows up as *Arturia Firmware Updater*). MiniFreak V may not find it and stops with *update
+   error*. Don't power off the synth. Restart MiniFreak V (software), and it finds the updater.
+2. Start the update again. Writing takes about **8 minutes**, with no visible progress for long
+   stretches. Leave it alone.
+3. The synth then installs the firmware and restarts, which takes about a minute. MiniFreak V gives
+   up before that and shows *device reboot timeout*. Don't power off the synth while it installs.
+4. Restart MiniFreak V (software). It should report the firmware as up to date. If Link doesn't connect,
+   restart both the synth and MiniFreak V (software) once more.
+
+The errors in steps 1 and 3 come from MiniFreak V not finding the synth after it restarts. The
+bridge sees the synth leave and come back, but the app never reconnects to it.
 
 ## yabridge and vstbridge
 
@@ -189,7 +215,8 @@ app's own thread the next time it handles libusb events.
 Artwine Bridge is unofficial, unsupported software, provided as is, without warranty of any kind.
 It's unlikely to damage your hardware or your computer, but it could harm either or both: it talks
 directly to USB devices and replaces files inside your Wine prefix. You install and use it at your
-own risk. The author takes no responsibility for any damage or loss it may cause.
+own risk. The author takes no responsibility whatsoever for any damage or loss it may cause,
+including devices broken by a firmware update through the bridge.
 
 Artwine Bridge isn't affiliated with, supported or endorsed by Arturia, the Wine project, libusb,
 yabridge, vstbridge or any other third party, and the author doesn't endorse or represent any of

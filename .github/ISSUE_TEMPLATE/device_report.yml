@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Reports from other setups help most: other Arturia devices, other apps, other distributions and Wine versions. Failures are useful too.
-        Please don't test firmware updates through the bridge. They're untested and could damage the device.
+        Firmware updates through the bridge are tested only on one MiniFreak. Know your device's recovery mode before you try one, and see "Firmware updates" in the README.
   - type: input
     id: device
     attributes:
