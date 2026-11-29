@@ -1,4 +1,4 @@
-VERSION   := 0.3.0
+VERSION   := 0.3.1
 PREFIX    ?= /usr
 LIBDIR    ?= $(PREFIX)/lib/artwine-bridge
 BINDIR    ?= $(PREFIX)/bin
