@@ -30,6 +30,13 @@ $(B)/libusb.dll: src/pe.c src/common.h | $(B)
 	$(MINGW) $(MINGW_CFLAGS) -shared -o $@ src/pe.c $(WINELIB)/libwinecrt0.a $(WINELIB)/libntdll.a -lkernel32
 
 $(B)/artwine.so: src/unix.c src/common.h | $(B)
+	@pkg-config --exists libusb-1.0 || { \
+	  echo "libusb headers not found (pkg-config can't find libusb-1.0)."; \
+	  echo "Install them: Fedora/Nobara 'sudo dnf install libusb1-devel' (not 'libusb', that's the old 0.1),"; \
+	  echo "Debian/Ubuntu 'sudo apt install libusb-1.0-0-dev', Arch 'sudo pacman -S libusb'."; exit 1; }
+	@pkg-config --atleast-version=1.0.30 libusb-1.0 || { \
+	  echo "libusb $$(pkg-config --modversion libusb-1.0) is too old; the bridge needs 1.0.30 or newer."; \
+	  echo "Update your system (Fedora 44: 'sudo dnf upgrade --refresh libusb1 libusb1-devel')."; exit 1; }
 	$(CC) $(CFLAGS) $(LDFLAGS) -fPIC -shared -o $@ src/unix.c $$(pkg-config --cflags --libs libusb-1.0) -lpthread
 
 $(B)/usbtest.exe: test/usbtest.c | $(B)

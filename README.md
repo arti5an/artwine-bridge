@@ -36,7 +36,10 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 ## Requirements
 
 - Wine 9 or newer, 64-bit prefix (tested with wine-staging 11.22 and 11.23 on Arch, and WineHQ wine-staging 11.23 on Fedora 45)
-- libusb 1.0.30 or newer (needs `libusb_get_device_string`)
+- libusb 1.0.30 or newer (needs `libusb_get_device_string`). The package is `libusb` on Arch,
+  `libusb1` on Fedora/Nobara (not `libusb`, which is the old 0.1 library) and `libusb-1.0-0` on
+  Debian/Ubuntu. Fedora 44 shipped with 1.0.29; 1.0.30 comes with its updates
+  (`sudo dnf upgrade --refresh libusb1`). Check with `rpm -q libusb1` or `pacman -Q libusb`
 
 ## Install
 
@@ -50,6 +53,8 @@ sudo ./install.sh
 ```
 
 No compiler needed. It installs to `/usr/local` and the udev rule to `/etc/udev/rules.d`.
+It ends with "Artwine Bridge installed in /usr/local". If it stops before that, it says why,
+usually that libusb is missing or older than 1.0.30 (see [Requirements](#requirements)).
 `sudo ./install.sh --uninstall` removes it again (run `artwine-bridge uninstall` first to put the original DLLs back).
 
 ### Build it yourself
