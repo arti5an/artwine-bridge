@@ -1,11 +1,10 @@
 # Artwine Bridge
 
-Artwine Bridge connects Windows music software running in Wine to USB hardware on Linux.
+Artwine Bridge connects Arturia's software running in Wine to Arturia hardware over USB on Linux.
 
-With it, Arturia's software (MiniFreak V, Arturia Software Center and others) can reach Arturia
-hardware such as the MiniFreak over USB, so **Link / Sync**, preset transfer and firmware updates
-work on Linux. Without it, the software runs in Wine and plays over MIDI, but never finds the
-hardware.
+With it, **Link / Sync**, preset transfer and firmware updates work between apps such as MiniFreak V
+or Arturia Software Center and hardware such as the MiniFreak. Without it, the software runs in
+Wine and plays over MIDI, but never finds the hardware.
 
 How it works: the software talks to the hardware through `libusb.dll`, which on Windows relies on
 WinUSB drivers. Wine has no WinUSB, so Artwine Bridge replaces that `libusb.dll` with one that

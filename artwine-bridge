@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 
 usage() {
     cat <<EOF
-$ME $VERSION — connects Windows music software in Wine to USB hardware on Linux
+$ME $VERSION — connects Arturia's software in Wine to Arturia hardware over USB on Linux
 
 usage: $ME [OPTIONS] COMMAND   (options may also come after the command)
 

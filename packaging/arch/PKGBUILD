@@ -2,7 +2,7 @@
 pkgname=artwine-bridge
 pkgver=0.3.1
 pkgrel=1
-pkgdesc='Let Windows music software in Wine (Arturia MiniFreak V and others) reach USB hardware through Linux libusb'
+pkgdesc="Connects Arturia's software in Wine (MiniFreak V and others) to Arturia hardware over USB on Linux"
 arch=('x86_64')
 url='https://github.com/ostropunk/artwine-bridge'
 license=('LGPL-2.1-or-later')
