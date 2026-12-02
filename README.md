@@ -27,8 +27,8 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 | Setup | Result |
 | --- | --- |
-| MiniFreak V 5.1.1 standalone with MiniFreak firmware 5.0 | Sync works |
-| MiniFreak V VST3 in REAPER, [vstbridge](https://github.com/rations/vstbridge) 0.0.5 | Sync works |
+| MiniFreak V 5.1.1 standalone with MiniFreak firmware 5.0.1 (the latest) | Sync works, plays |
+| MiniFreak V VST3 in REAPER, [vstbridge](https://github.com/rations/vstbridge) 0.0.5 | Sync works, plays |
 | MiniFreak V VST3 in REAPER, yabridge nightly 5.1.1-72-g7529c2d6 | Sync works, plays, window takes clicks ([details](#yabridge-and-vstbridge)) |
 | MiniFreak V VST3 in Ardour 9.10, same yabridge nightly | Sync works, plays ([details](#yabridge-and-vstbridge)) |
 | Arturia Software Center 2.13 agent | Loads and sees devices |
@@ -200,7 +200,7 @@ released yet. Since Artwine Bridge needs Wine 11.2 or newer, use one of the firs
 | Bridge | With MiniFreak V | Maintenance | Where to get it |
 | --- | --- | --- | --- |
 | yabridge nightly build | Links, syncs and plays in REAPER and Ardour (tested with 5.1.1-72-g7529c2d6 on Wine 11.23) | Actively developed by its original author; no release since 5.1.1 | Download for any distribution ([steps below](#install-a-yabridge-nightly)) |
-| vstbridge 0.0.5 | Links and syncs in REAPER (tested built from source) | New fork (2026) by one developer, with releases every week or two | Download for any distribution ([steps below](#install-vstbridge)), or the AUR package `vstbridge` |
+| vstbridge 0.0.5 | Links, syncs and plays in REAPER (tested built from source) | New fork (2026) by one developer, with releases every week or two | Download for any distribution ([steps below](#install-vstbridge)), or the AUR package `vstbridge` |
 | yabridge 5.1.1 | Plugin window ignores the mouse | Release from November 2024 | Arch, Manjaro, Nix, Guix and others; not in Fedora's, Debian's or Ubuntu's own repositories |
 
 Package availability was checked in December 2026.
