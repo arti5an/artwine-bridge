@@ -29,7 +29,8 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | MiniFreak V 5.1.1 standalone ↔ MiniFreak firmware 5.0 | **Sync works** |
 | Arturia Software Center 2.13 agent | Loads, sees devices |
 | MiniFreak V VST3 in REAPER through [vstbridge](https://github.com/rations/vstbridge) 0.0.5 | **Sync works** |
-| MiniFreak V VST3 through yabridge 5.1.1 | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer (see below) |
+| MiniFreak V VST3 in REAPER through a yabridge nightly build (5.1.1-72-g7529c2d6) | **Sync works**: the plugin window takes clicks, links and plays (see [yabridge and vstbridge](#yabridge-and-vstbridge)) |
+| MiniFreak V VST3 through yabridge 5.1.1 (latest release) | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer |
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
 | MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
 | Bottles 67.7 (Flatpak) with a Wine 11.2+ runner | **Probably works**: the bridge loads and sees USB devices with a kron4ek wine-11.22 staging runner. Tested in a VM only, not yet with an Arturia device. The default runner (soda 11.0) is too old; `artwine-bridge install` warns about it |
@@ -195,12 +196,26 @@ bridging the prefix yabridge uses should be enough. Run
 Only one process can hold the synth's sync interface at a time. Close the
 standalone app before you open the plugin, as you would on Windows.
 
-Known issue: with yabridge 5.1.1 on Wine 9.22 or newer, plugin windows draw but
-don't respond to the mouse ([yabridge#432](https://github.com/robbert-vdh/yabridge/issues/432)).
-This isn't caused by Artwine Bridge. [vstbridge](https://github.com/rations/vstbridge), a yabridge
-fork, fixes it, and MiniFreak V links and syncs from inside REAPER with vstbridge 0.0.5 built from
-source. REAPER lists each VST3 filename once, so don't keep yabridge's and vstbridge's copies of
-the same plugin in `~/.vst3` at the same time.
+Turn the synth on before you start the DAW or add MiniFreak V. In one test, a synth turned on
+after the plugin had loaded didn't link until REAPER was restarted.
+
+Known issue: with yabridge 5.1.1, the latest release, on Wine 9.22 or newer, plugin windows draw
+but don't respond to the mouse ([yabridge#432](https://github.com/robbert-vdh/yabridge/issues/432)).
+This isn't caused by Artwine Bridge, and yabridge's development version fixes it. Two ways around it:
+
+- **A yabridge nightly build.** Download `yabridge-…tar.gz` and `yabridgectl-…tar.gz` from the
+  newest successful [Automated builds](https://github.com/robbert-vdh/yabridge/actions/workflows/build.yml)
+  run on `master` (downloads need a GitHub login), unpack them to `~/.local/share/yabridge`
+  (`yabridgectl` goes in the same folder), and remove a yabridge installed from your
+  distribution first: yabridge finds `yabridge-host.exe` through `PATH` before
+  `~/.local/share/yabridge`, and a 5.1.1 host doesn't work with nightly plugin files. Check with
+  `yabridgectl status`. Tested with 5.1.1-72-g7529c2d6 on Wine 11.23: MiniFreak V links, syncs
+  and plays in REAPER.
+- **[vstbridge](https://github.com/rations/vstbridge)**, a yabridge fork. MiniFreak V links and
+  syncs from inside REAPER with vstbridge 0.0.5 built from source.
+
+REAPER lists each VST3 filename once, so don't keep yabridge's and vstbridge's copies of the same
+plugin in `~/.vst3` at the same time.
 
 ## Troubleshooting
 
