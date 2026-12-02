@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 
 usage() {
     cat <<EOF
-$ME $VERSION — libusb for Windows apps under Wine
+$ME $VERSION — connects Windows music software in Wine to USB hardware on Linux
 
 usage: $ME [OPTIONS] COMMAND   (options may also come after the command)
 
@@ -19,10 +19,10 @@ commands:
   status        list libusb.dll files in the prefix and whether they are bridged
   install       bridge every 64-bit libusb-1.0 DLL in the prefix (originals kept as .orig)
   uninstall     restore the original DLLs
-  check         list libusb functions apps use that the bridge does not export
+  check         list libusb functions apps use that the bridge doesn't provide yet
   auto on|off   reinstall automatically when an app update replaces a bridged DLL
                 (on by default with systemd; 'auto off' is remembered)
-  devices       show USB devices from known vendors and whether you can open them
+  devices       show Arturia USB devices and whether you can open them
 
 options:
   --prefix DIR  Wine prefix (default: \$WINEPREFIX or ~/.wine)
@@ -304,7 +304,7 @@ cmd_devices() {
         if [ -r "$node" ] && [ -w "$node" ]; then
             echo "ok         $vid:$pid $name"
         else
-            echo "no access  $vid:$pid $name  (install udev/70-artwine-arturia.rules, then replug)"
+            echo "no access  $vid:$pid $name  (install udev/70-artwine-arturia.rules, then turn the device off and on again)"
         fi
     done
     [ $found = 1 ] || echo "no Arturia USB device found: connect it with a USB cable and turn it on"

@@ -62,8 +62,8 @@ fi
 command -v artwine-bridge >/dev/null || echo "Note: $BINDIR is not in your PATH; run $BINDIR/artwine-bridge"
 cat <<EOF
 Artwine Bridge installed in $PREFIX.
-Next, connect the device by USB and turn it on (if it was already connected, unplug and
-replug it), then as your normal user (not sudo):
+Next, connect the device by USB and turn it on (if it was already on, turn it off and on
+again), then as your normal user (not sudo):
   artwine-bridge devices    # your Arturia device should say "ok"
   artwine-bridge install    # bridges the apps in ~/.wine
 Then restart the Arturia app.

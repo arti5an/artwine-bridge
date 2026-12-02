@@ -2,14 +2,15 @@
 
 Artwine Bridge connects Windows music software running in Wine to USB hardware on Linux.
 
-Arturia's software (MiniFreak V, Arturia Software Center and others) has no Linux version. It runs
-in Wine, but Wine can't pass USB hardware such as the MiniFreak through to it. MIDI playing works,
-but **Link / Sync**, preset transfer and firmware updates don't.
+With it, Arturia's software (MiniFreak V, Arturia Software Center and others) can reach Arturia
+hardware such as the MiniFreak over USB, so **Link / Sync**, preset transfer and firmware updates
+work on Linux. Without it, the software runs in Wine and plays over MIDI, but never finds the
+hardware.
 
-The reason: the software talks to the hardware through `libusb.dll`, which on Windows relies on
-WinUSB drivers. Wine has no WinUSB, so the software never finds the device. Artwine Bridge replaces
-that `libusb.dll` with one that forwards each call to the Linux libusb already on your system.
-Neither the software nor the synth's firmware is changed.
+How it works: the software talks to the hardware through `libusb.dll`, which on Windows relies on
+WinUSB drivers. Wine has no WinUSB, so Artwine Bridge replaces that `libusb.dll` with one that
+forwards each call to the Linux libusb already on your system. Neither the software nor the
+synth's firmware is changed.
 
 ```
 MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
@@ -46,7 +47,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 | Setup | Result |
 | --- | --- |
-| yabridge 5.1.1 (latest release) on Wine 9.22 or newer | The bridge works, but the plugin window ignores mouse clicks ([workarounds](#yabridge-511-ignores-mouse-clicks)) |
+| yabridge 5.1.1 (latest release) on Wine 9.22 or newer | The bridge works, but the plugin window ignores mouse clicks ([choose a bridge](#choose-a-bridge)) |
 | MIDI Control Center (BeatStep Pro and other controllers) | Can't be bridged: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't provide |
 
 ## Requirements
@@ -72,17 +73,9 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 
 ## Install
 
-Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GNOME). Text after
-`#` is a comment; you don't need to type it.
+Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GNOME).
 
-1. **Download.** First remove any earlier Artwine Bridge download, so the commands below find only
-   the new one:
-
-   ```sh
-   rm -rf ~/Downloads/artwine-bridge-*
-   ```
-
-   Download `artwine-bridge-<version>-x86_64.tar.gz` from the
+1. **Download** `artwine-bridge-<version>-x86_64.tar.gz` from the
    [latest release](https://github.com/ostropunk/artwine-bridge/releases/latest) into `~/Downloads`,
    then unpack it and go into the new folder:
 
@@ -104,8 +97,8 @@ Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GN
    usually that libusb is missing or too old (see [Requirements](#requirements)). Fix that and run
    it again.
 
-3. **Connect the synth** with a USB cable and turn it on. If it was already connected, unplug it and
-   plug it back in so the new udev rule applies. Then check that you can reach it:
+3. **Connect the synth** with a USB cable and turn it on. If it was already on, turn it off and on
+   again so the new udev rule applies. Then check that you can reach it:
 
    ```sh
    artwine-bridge devices
@@ -114,7 +107,7 @@ Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GN
    | Output | Meaning |
    | --- | --- |
    | `ok         1c75:0602 MiniFreak` | Ready |
-   | `no access` | Unplug and replug the device, then try again |
+   | `no access` | Turn the device off and on again (or replug it), then try again |
    | `no Arturia USB device found` | Check the cable and that the device is on |
 
 4. **Bridge your Arturia apps:**
@@ -134,6 +127,11 @@ Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GN
    wine "C:\Program Files\Arturia\MiniFreak V\MiniFreak V.exe"
    ```
 
+**Updating:** first remove the old download, so the commands in step 1 find only the new one:
+`rm -rf ~/Downloads/artwine-bridge-*`. Then follow steps 1, 2, 4 and 5. Don't skip step 4: each Wine
+prefix keeps its own copy of the bridge, and `artwine-bridge status` shows `outdated` until you run
+`artwine-bridge install` again.
+
 **Uninstall:** run `artwine-bridge uninstall` (puts the original DLLs back), then
 `sudo ./install.sh --uninstall` from the unpacked folder.
 
@@ -143,10 +141,21 @@ You need `mingw-w64-gcc`, `gcc`, `make`, `pkg-config`, the libusb headers, and W
 `x86_64-windows` import libraries (`libwinecrt0.a`, `libntdll.a`):
 
 - **Arch:** `sudo pacman -S --needed mingw-w64-gcc base-devel libusb wine`
-- **Fedora/Nobara with Fedora's Wine:** `sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel`
-- **Fedora/Nobara with WineHQ's Wine** (`/opt/wine-staging` and similar): the same without
-  `wine-devel`. WineHQ's package already includes the libraries, and Fedora's `wine-devel`
-  conflicts with it.
+- **Fedora/Nobara:** run **one** of these two commands, depending on which Wine you have.
+  `readlink -f "$(command -v wine)"` tells you: a path under `/opt` means WineHQ's Wine.
+  - **WineHQ's Wine** (under `/opt`; it already includes Wine's libraries):
+
+    ```sh
+    sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel
+    ```
+
+  - **Fedora's Wine** (not under `/opt`):
+
+    ```sh
+    sudo dnf install mingw64-gcc gcc make pkgconf libusb1-devel wine-devel
+    ```
+
+  **Don't run both.** Fedora's `wine-devel` conflicts with WineHQ's Wine.
 
 `make` finds the Wine libraries itself. If it can't, run `make WINELIB=/path/to/wine/x86_64-windows`.
 Don't use the `.a` files in `x86_64-unix` instead: they have the same names but are the wrong kind.
@@ -178,45 +187,82 @@ The prefix is `$WINEPREFIX`, or `~/.wine` if that isn't set.
 
 ## yabridge and vstbridge
 
-[yabridge](https://github.com/robbert-vdh/yabridge) runs Windows VST plugins in Linux DAWs. The
-MiniFreak V plugin loads the same `C:\ProgramData\Arturia\Shared\x64\libusb.dll` as the standalone
-app, so bridging yabridge's prefix is enough:
+To use the MiniFreak V plugin in a Linux DAW, you need a plugin bridge that runs Windows VST plugins
+through Wine: [yabridge](https://github.com/robbert-vdh/yabridge) or its fork
+[vstbridge](https://github.com/rations/vstbridge). Artwine Bridge works with both.
+
+### Choose a bridge
+
+yabridge's latest release, 5.1.1 (November 2024), doesn't work with Wine 9.22 or newer: plugin
+windows draw but ignore the mouse ([yabridge#432](https://github.com/robbert-vdh/yabridge/issues/432)).
+This isn't caused by Artwine Bridge. yabridge's development version fixes it, but hasn't been
+released yet. Since Artwine Bridge needs Wine 11.2 or newer, use one of the first two:
+
+| Bridge | With MiniFreak V | Maintenance | Where to get it |
+| --- | --- | --- | --- |
+| yabridge nightly build | Links, syncs and plays in REAPER and Ardour (tested with 5.1.1-72-g7529c2d6 on Wine 11.23) | Actively developed by its original author; no release since 5.1.1 | Download for any distribution ([steps below](#install-a-yabridge-nightly)) |
+| vstbridge 0.0.5 | Links and syncs in REAPER (tested built from source) | New fork (2026) by one developer, with releases every week or two | Download for any distribution ([steps below](#install-vstbridge)), or the AUR package `vstbridge` |
+| yabridge 5.1.1 | Plugin window ignores the mouse | Release from November 2024 | Arch, Manjaro, Nix, Guix and others; not in Fedora's, Debian's or Ubuntu's own repositories |
+
+Package availability was checked in December 2026.
+
+**Use one bridge, not both.** Each puts its plugins in its own folders (`~/.vst3/yabridge/` or
+`~/.vst3/vstbridge/`, and the same under `~/.vst` and `~/.clap`). With both installed, your DAW
+finds MiniFreak V twice, and REAPER lists each VST3 filename only once, so it may pick the wrong
+copy. To switch, uninstall the old bridge or remove its folders from your DAW's plugin paths.
+
+### Install a yabridge nightly
+
+The nightly builds are made on Ubuntu 20.04, so they run on most distributions.
+
+1. Remove any yabridge installed from your distribution. yabridge finds `yabridge-host.exe` through
+   `PATH` before `~/.local/share/yabridge`, and a 5.1.1 host doesn't work with nightly plugin files.
+2. From the newest successful
+   [Automated builds](https://github.com/robbert-vdh/yabridge/actions/workflows/build.yml) run on
+   `master`, download `yabridge-…tar.gz` and `yabridgectl-…tar.gz` (needs a GitHub login).
+3. Unpack both into `~/.local/share/yabridge`.
+4. Check with `yabridgectl status`.
+
+### Install vstbridge
+
+On Arch, install the AUR package `vstbridge`. On other distributions:
+
+1. Download `vstbridge-<version>-x86_64.tar.gz` from vstbridge's
+   [latest release](https://github.com/rations/vstbridge/releases/latest), unpack it, and run
+   `./install.sh` in the unpacked folder (no `sudo` needed). It installs to
+   `~/.local/share/vstbridge`.
+2. Open **vstbridgectl** from your app menu, add your Windows plugin folder, and run a sync.
+
+See [vstbridge's README](https://github.com/rations/vstbridge#installation) for details.
+
+### Bridge the plugin's prefix
+
+The MiniFreak V plugin loads the same `C:\ProgramData\Arturia\Shared\x64\libusb.dll` as the
+standalone app, so bridging the Wine prefix your plugin bridge uses is enough:
 
 ```sh
-artwine-bridge --prefix <yabridge prefix> install
+artwine-bridge --prefix <plugin bridge prefix> install
 ```
 
-- **One at a time.** Only one process can hold the synth's sync interface. Close the standalone app
-  before you open the plugin, as on Windows.
-- **Synth on first.** Turn the synth on before you start the DAW or add MiniFreak V. In one test, a
-  synth turned on after the plugin had loaded didn't link until REAPER was restarted.
-- **Ardour.** Ardour 9.10 didn't scan for VST3 plugins on its own on a fresh setup. If MiniFreak V
-  isn't in its plugin list, open **Window → Plugin Manager** and click **Re-scan All**. Restart
-  Ardour if it still doesn't appear.
-- **REAPER.** REAPER lists each VST3 filename only once, so don't keep yabridge's and vstbridge's
-  copies of the same plugin in `~/.vst3` at the same time.
+### Tips
 
-### yabridge 5.1.1 ignores mouse clicks
-
-With yabridge 5.1.1, the latest release, on Wine 9.22 or newer, plugin windows draw but don't
-respond to the mouse ([yabridge#432](https://github.com/robbert-vdh/yabridge/issues/432)). This
-isn't caused by Artwine Bridge, and yabridge's development version fixes it. Use one of these
-instead:
-
-- **A yabridge nightly build.** Tested with 5.1.1-72-g7529c2d6 on Wine 11.23: MiniFreak V links,
-  syncs and plays in REAPER and Ardour.
-  1. Remove any yabridge installed from your distribution. yabridge finds `yabridge-host.exe`
-     through `PATH` before `~/.local/share/yabridge`, and a 5.1.1 host doesn't work with nightly
-     plugin files.
-  2. From the newest successful
-     [Automated builds](https://github.com/robbert-vdh/yabridge/actions/workflows/build.yml) run on
-     `master`, download `yabridge-…tar.gz` and `yabridgectl-…tar.gz` (needs a GitHub login).
-  3. Unpack both into `~/.local/share/yabridge`.
-  4. Check with `yabridgectl status`.
-- **[vstbridge](https://github.com/rations/vstbridge)**, a yabridge fork. MiniFreak V links and
-  syncs in REAPER with vstbridge 0.0.5 built from source.
+- **Plugin or standalone app.** Only one process can hold the synth's sync interface. Close the
+  standalone app before you open the plugin, as on Windows.
+- **Synth on first.** Turn the synth on before you start the DAW or add MiniFreak V. If you turn it
+  on after the plugin has loaded, MiniFreak V might not link until you restart the DAW.
+- **Ardour.** By default, Ardour doesn't look for new plugins when it starts, not even the first
+  time. If MiniFreak V isn't in its plugin list:
+  - **Once:** open **Window → Plugin Manager** and click **Re-scan All**. Restart Ardour if it
+    still doesn't appear.
+  - **Every time:** turn on **Edit → Preferences → Plugins → Scan for [New] Plugins on Application
+    Start**, so Ardour finds new plugins whenever it starts.
 
 ## Firmware updates
+
+> [!CAUTION]
+> **Never turn off the synth, unplug its USB cable or let the computer sleep during a firmware
+> update, even when MiniFreak V shows an error.** The errors described below are expected, and the
+> synth is still working. Cutting the power halfway can leave it unable to start.
 
 > **You flash firmware entirely at your own risk.** The author takes no responsibility whatsoever
 > for a broken, unbootable or otherwise damaged device. If you can, update from Windows or macOS
@@ -232,13 +278,13 @@ What to expect:
 
 1. MiniFreak V downloads the firmware from Arturia and restarts the synth into its updater, which
    shows up as *Arturia Firmware Updater*. MiniFreak V may not find it and stop with *update error*.
-   Don't power off the synth; restart MiniFreak V instead, and it finds the updater.
+   **Don't turn off the synth.** Restart MiniFreak V instead, and it finds the updater.
 2. Start the update again. Writing takes about **8 minutes**, with no visible progress for long
-   stretches. Leave it alone.
+   stretches. **Don't turn off the synth**; leave it alone.
 3. The synth installs the firmware and restarts, which takes about a minute. MiniFreak V gives up
-   before that and shows *device reboot timeout*. Don't power off the synth while it installs.
-4. Restart MiniFreak V. It should report the firmware as up to date. If Link doesn't connect,
-   restart both the synth and MiniFreak V once more.
+   before that and shows *device reboot timeout*. **Don't turn off the synth** while it installs.
+4. Restart MiniFreak V. It should report the firmware as up to date. Only now is it safe to turn the
+   synth off: if Link doesn't connect, restart both the synth and MiniFreak V once more.
 
 The errors in steps 1 and 3 happen because MiniFreak V doesn't find the synth after it restarts.
 Up to 0.3.0, the bridge passed the "device left" and "device arrived" events in a way the app
@@ -252,7 +298,7 @@ update has been tried with 0.3.1 yet, so expect the errors above.
   and opens the new one. It then shows "Update required", although the synth answers exactly as it
   does at a normal start. This seems to happen inside MiniFreak V; Arturia also advises restarting
   MiniFreak V after the synth restarts. Restart MiniFreak V to link again.
-- **yabridge 5.1.1 ignores mouse clicks.** See [yabridge and vstbridge](#yabridge-511-ignores-mouse-clicks).
+- **yabridge 5.1.1 ignores mouse clicks.** Use a yabridge nightly build or vstbridge; see [Choose a bridge](#choose-a-bridge).
 
 ## Troubleshooting
 
@@ -260,7 +306,7 @@ update has been tried with 0.3.1 yet, so expect the errors above.
 | --- | --- |
 | `artwine-bridge: command not found` | `sudo ./install.sh` didn't finish. Run it again from the unpacked folder and read what it prints; it names the problem. (0.2.0 could stop without a message on systems with many libraries, such as Nobara; 0.2.1 fixes that.) |
 | The app sees no hardware, and the log is empty or starts with a failing `init_context` | Check `wine --version`: Wine older than 11.2 can't load the bridge's Linux half (see [Requirements](#requirements)). In Bottles, check the bottle's runner |
-| `open ... LIBUSB_ERROR_ACCESS` | The udev rule isn't active. Run `artwine-bridge devices`, then replug the device |
+| `open ... LIBUSB_ERROR_ACCESS` | The udev rule isn't active. Run `artwine-bridge devices`, then turn the device off and on again (or replug it) |
 | The app crashes on start after an update | Run `artwine-bridge check` and open an issue with its output |
 | "Unsupported sample rate" in MiniFreak V | Not a bridge problem; see [Multichannel audio interfaces](docs/audio-interfaces.md) |
 
