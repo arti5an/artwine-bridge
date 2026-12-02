@@ -30,6 +30,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | Arturia Software Center 2.13 agent | Loads, sees devices |
 | MiniFreak V VST3 in REAPER through [vstbridge](https://github.com/rations/vstbridge) 0.0.5 | **Sync works** |
 | MiniFreak V VST3 in REAPER through a yabridge nightly build (5.1.1-72-g7529c2d6) | **Sync works**: the plugin window takes clicks, links and plays (see [yabridge and vstbridge](#yabridge-and-vstbridge)) |
+| MiniFreak V VST3 in Ardour 9.10 through the same yabridge nightly | **Sync works**: links and plays. If MiniFreak V isn't listed, see [yabridge and vstbridge](#yabridge-and-vstbridge) |
 | MiniFreak V VST3 through yabridge 5.1.1 (latest release) | The bridge works, but the plugin window ignores mouse clicks on Wine 9.22 and newer |
 | MIDI Control Center (BeatStep Pro and other controllers) | **Not bridgeable**: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't fill in |
 | MiniFreak firmware update 5.0 → 5.0.1 from MiniFreak V 5.1.1 | **Works** once, with a false "device reboot timeout" error at the end (see [Firmware updates](#firmware-updates)) |
@@ -213,6 +214,10 @@ This isn't caused by Artwine Bridge, and yabridge's development version fixes it
   and plays in REAPER.
 - **[vstbridge](https://github.com/rations/vstbridge)**, a yabridge fork. MiniFreak V links and
   syncs from inside REAPER with vstbridge 0.0.5 built from source.
+
+Ardour 9.10 didn't scan for VST3 plugins by itself on a fresh setup. If MiniFreak V isn't in its
+plugin list, open **Window → Plugin Manager**, click **Re-scan All**, and restart Ardour if it
+still doesn't appear.
 
 REAPER lists each VST3 filename once, so don't keep yabridge's and vstbridge's copies of the same
 plugin in `~/.vst3` at the same time.
