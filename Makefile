@@ -56,13 +56,14 @@ install: all
 	install -Dm755 artwine-bridge   $(DESTDIR)$(BINDIR)/artwine-bridge
 	install -Dm644 udev/70-artwine-arturia.rules $(DESTDIR)$(UDEVDIR)/70-artwine-arturia.rules
 	install -Dm644 README.md        $(DESTDIR)$(DOCDIR)/README.md
+	install -Dm644 -t $(DESTDIR)$(DOCDIR)/docs docs/*.md
 
 # Release download: ready-built bridge + install.sh, no compiler needed to install.
 DIST := artwine-bridge-$(VERSION)
 dist: all
 	rm -rf $(B)/$(DIST) && mkdir -p $(B)/$(DIST)/build $(B)/$(DIST)/udev
 	cp $(B)/libusb.dll $(B)/artwine.so $(B)/$(DIST)/build/
-	cp artwine-bridge install.sh README.md LICENSE $(B)/$(DIST)/
+	cp -r artwine-bridge install.sh README.md LICENSE docs $(B)/$(DIST)/
 	cp udev/70-artwine-arturia.rules $(B)/$(DIST)/udev/
 	tar -C $(B) --owner=0 --group=0 -czf $(B)/$(DIST)-x86_64.tar.gz $(DIST)
 	cd $(B) && sha256sum $(DIST)-x86_64.tar.gz > $(DIST)-x86_64.tar.gz.sha256

@@ -52,6 +52,7 @@ install -Dm755 "$HERE/artwine-bridge"   "$BINDIR/artwine-bridge"
 install -Dm644 "$HERE/udev/70-artwine-arturia.rules" "$RULE"
 install -Dm644 "$HERE/README.md" "$DOCDIR/README.md"
 [ -f "$HERE/LICENSE" ] && install -Dm644 "$HERE/LICENSE" "$DOCDIR/LICENSE"
+[ -d "$HERE/docs" ] && install -Dm644 -t "$DOCDIR/docs" "$HERE"/docs/*.md
 
 if command -v udevadm >/dev/null; then
     udevadm control --reload

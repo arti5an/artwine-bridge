@@ -39,7 +39,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | Setup | Result |
 | --- | --- |
 | Turning the synth off and on while MiniFreak V is linked | MiniFreak V reconnects, then shows "Update required". Restart MiniFreak V to link again ([details](#known-issues)) |
-| libusb 1.0.27 to 1.0.29 (Ubuntu 24.04, Fedora 44 without updates, Flatpak runtimes) | Probably works: tested only with the fallback forced on a newer libusb ([details](#older-libusb)) |
+| libusb 1.0.27 to 1.0.29 (Ubuntu 24.04, Fedora 44 without updates, Flatpak runtimes) | Probably works: tested only with the fallback forced on a newer libusb ([details](docs/how-it-works.md#older-libusb)) |
 | Bottles 67.7 (Flatpak) with a Wine 11.2+ runner | Probably works: the bridge loads and sees USB devices with a kron4ek wine-11.22 staging runner, tested in a VM without an Arturia device. The default runner (soda 11.0) is too old |
 
 **Doesn't work**
@@ -62,7 +62,7 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 - **The Arturia app**, already installed in that Wine prefix (for example MiniFreak V through Arturia
   Software Center).
 - **libusb 1.0.27 or newer.** 1.0.30 or newer is best; with 1.0.27 to 1.0.29 the bridge uses its
-  own [fallback](#older-libusb).
+  own [fallback](docs/how-it-works.md#older-libusb).
 
   | Distribution | Package | Check with |
   | --- | --- | --- |
@@ -262,7 +262,7 @@ update has been tried with 0.3.1 yet, so expect the errors above.
 | The app sees no hardware, and the log is empty or starts with a failing `init_context` | Check `wine --version`: Wine older than 11.2 can't load the bridge's Linux half (see [Requirements](#requirements)). In Bottles, check the bottle's runner |
 | `open ... LIBUSB_ERROR_ACCESS` | The udev rule isn't active. Run `artwine-bridge devices`, then replug the device |
 | The app crashes on start after an update | Run `artwine-bridge check` and open an issue with its output |
-| "Unsupported sample rate" in MiniFreak V | Not a bridge problem; see [Multichannel audio interfaces](#multichannel-audio-interfaces) |
+| "Unsupported sample rate" in MiniFreak V | Not a bridge problem; see [Multichannel audio interfaces](docs/audio-interfaces.md) |
 
 ### Logging
 
@@ -279,80 +279,32 @@ Add `ARTWINE_TRACE=1` to also log every other libusb call (with its first argume
 what the app's hotplug callbacks return, and the first 64 bytes of each bulk transfer. The log grows
 fast, so keep the test short.
 
-### Multichannel audio interfaces
+## More documentation
 
-Wine can't open some multichannel layouts (for example 4.0 surround or 14-channel inputs), and
-MiniFreak V then reports "Unsupported sample rate". Choose a stereo device, or create one in
-PipeWire. MiniFreak V 5.1 also opens an input, so you may need a stereo device for both.
+- [How it works](docs/how-it-works.md): the two halves, hotplug events, safety, and the fallback for
+  libusb older than 1.0.30.
+- [Multichannel audio interfaces](docs/audio-interfaces.md): fixing "Unsupported sample rate" with
+  a stereo PipeWire device.
 
-For example, a stereo input from inputs 1–2 of a 14-channel interface, saved as
-`~/.config/pipewire/pipewire.conf.d/51-stereo-in.conf`:
+## Project status
 
-```
-context.modules = [
-  { name = libpipewire-module-loopback
-    args = {
-      node.description = "Stereo In"
-      capture.props = {
-        node.name         = "stereo_in.capture"
-        audio.position    = [ AUX0 AUX1 ]
-        target.object     = "alsa_input.usb-..."   # from: pactl list short sources
-        stream.dont-remix = true
-        node.passive      = true
-      }
-      playback.props = {
-        node.name      = "stereo_in"
-        media.class    = "Audio/Source"
-        audio.position = [ FL FR ]
-      }
-    }
-  }
-]
-```
+Artwine Bridge is a hobby project by one developer. It's developed and tested with a MiniFreak
+only. Other Arturia hardware that its software reaches through `libusb.dll` may work, but hasn't
+been tried; reports either way are welcome. The [Status](#status) table lists what's been tested.
 
-Restart PipeWire with `systemctl --user restart pipewire`, then choose "Stereo In" in the app, or
-make it the default input with `pactl set-default-source stereo_in`.
+## Contributing
 
-For an output, swap the two sides: put `media.class = "Audio/Sink"` in `capture.props`, and
-`target.object` plus the interface's channels (e.g. `[ FL FR ]`) in `playback.props`.
+Report problems and test results in
+[GitHub issues](https://github.com/ostropunk/artwine-bridge/issues). Please include:
 
-## Safety
+- `artwine-bridge --version`, `wine --version`, your distribution, and your libusb version
+  (see [Requirements](#requirements))
+- the Arturia app and its version, and the device and its firmware version
+- the output of `artwine-bridge status`, `artwine-bridge devices` and `artwine-bridge check`
+- if the app misbehaves, a short [log](#logging) of the problem
 
-- The bridge never detaches the kernel's audio or MIDI driver, so the device's normal MIDI port
-  keeps working while the app uses its own interface.
-- It skips re-selecting a USB configuration that's already active, because on Linux that would fail
-  or reset the device.
-
-## How it works
-
-`libusb.dll` is a small Windows DLL built with MinGW. On first use it loads `artwine.so` from its own
-folder through Wine's unix-library interface (`__wine_load_unix_lib`), then forwards each call as a
-single argument block. Both halves run in the same 64-bit process, so device handles and descriptor
-pointers pass through unchanged; only Windows' 32-bit `timeval` and `long` are converted.
-
-Hotplug callbacks are queued on the Linux side. They run on the app's own thread the next time it
-handles libusb events or finishes a synchronous transfer (libusb handles events during those too,
-and MiniFreak V does most of its work with them). Like libusb, the bridge passes the callback the
-device's real context, even when the app registered with the default (`NULL`) context; otherwise
-MiniFreak V ignores the events.
-
-### Older libusb
-
-MiniFreak V uses two functions that are new in libusb 1.0.30: `libusb_get_device_string` and
-`libusb_get_session_data`. `artwine.so` links to them weakly. With libusb 1.0.27 to 1.0.29 they're
-missing, so the bridge does what libusb 1.0.30 does on Linux: it reads the device's `manufacturer`,
-`product` or `serial` file in `/sys/bus/usb/devices/`, and builds the session value from the bus
-number and device address.
-
-How well this is tested:
-
-- It gave the same results as libusb 1.0.30 on every device tested, including a MiniFreak.
-- With the fallback forced, MiniFreak V 5.1.1 linked to a MiniFreak, and presets and knobs followed
-  in both directions.
-- It hasn't been tried with a synth on a system that actually has an older libusb.
-
-For testing, `ARTWINE_FALLBACK=1` forces the fallback with any libusb, and `make test-fallback`
-compares both methods on every attached USB device (read-only; nothing is opened).
+Pull requests are welcome. Before you send one, run `make` and, with a MiniFreak connected,
+`make test`. If you change the libusb fallback, also run `make test-fallback`.
 
 ## Disclaimer
 
