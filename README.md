@@ -119,6 +119,11 @@ Type the commands below in a terminal (Konsole on KDE, Console or Terminal on GN
    prefix (your own `WINEPREFIX` or a Lutris prefix), add `--prefix /path/to/that/prefix`. Each line
    should say `bridged`.
 
+   You only do this once per prefix. After that, the bridge re-applies itself whenever an Arturia
+   app is installed or updated there, and a desktop notification tells you to restart the app if
+   it's open (see `auto` under [Usage](#usage)). Without systemd, run `artwine-bridge install`
+   again each time you install or update Arturia software.
+
 5. **Restart the Arturia app.** Close it if it's running, then start it from your app menu, or for
    example with:
 
@@ -170,7 +175,7 @@ Then continue with [step 3 of Install](#install).
 ## Usage
 
 ```
-artwine-bridge [--prefix DIR] [--no-auto] [--notify] [--settle] status | install | uninstall | check | auto [on|off] | devices
+artwine-bridge [--prefix DIR] [--no-auto] status | install | uninstall | check | auto [on|off] | devices
 ```
 
 | Command | What it does |
@@ -179,10 +184,11 @@ artwine-bridge [--prefix DIR] [--no-auto] [--notify] [--settle] status | install
 | `install` | Bridges them, keeping each original next to it as `libusb.dll.orig`. Safe to run again. On systems with systemd it also turns on `auto`, unless you pass `--no-auto` or have run `auto off` |
 | `uninstall` | Puts the originals back and removes the `auto` units |
 | `check` | Lists libusb functions an app uses that the bridge doesn't provide yet. Run it after app updates: an app that calls a missing function may crash instead of reporting an error |
-| `auto` | Re-runs `install` whenever an app update replaces a bridged DLL, which Arturia's installers do on every update, and when you install another Arturia app that brings its own DLL (uses a systemd user path unit that also watches the prefix's `system.reg`). It waits until the install has stopped changing files for 5 seconds, so one install is one run, and shows a desktop notification when it bridged something, since an open app needs a restart. On by default. Without systemd (OpenRC, runit), run `install` again after every Arturia install or update. `auto off` turns it off and is remembered by later installs; `auto on` turns it back on; `auto` alone shows the setting |
+| `auto` | Re-runs `install` whenever an app update replaces a bridged DLL, which Arturia's installers do on every update, and when you install another Arturia app that brings its own DLL (uses a systemd user path unit that also watches the prefix's `system.reg`). It waits until the install has stopped changing files for 5 seconds, so one install is one run, and shows a desktop notification when it bridged something, since an open app needs a restart. On by default. Without systemd (OpenRC, runit), run `install` again each time you install or update Arturia software. `auto off` turns it off and is remembered by later installs; `auto on` turns it back on; `auto` alone shows the setting |
 | `devices` | Shows Arturia USB devices and whether your user can open them |
 
-The prefix is `$WINEPREFIX`, or `~/.wine` if that isn't set.
+The prefix is `$WINEPREFIX`, or `~/.wine` if that isn't set. `--notify` and `--settle` exist for
+the `auto` service; `artwine-bridge --help` lists them.
 
 ## yabridge and vstbridge
 
@@ -288,7 +294,7 @@ What to expect:
 The errors in steps 1 and 3 happen because MiniFreak V doesn't find the synth after it restarts.
 Up to 0.3.0, the bridge passed the "device left" and "device arrived" events in a way the app
 ignored. Since 0.3.1 MiniFreak V reacts to them, which may also help firmware updates, but no
-update has been tried with 0.3.1 yet, so expect the errors above.
+update has been tried with 0.3.1 or later yet, so expect the errors above.
 
 ## Known issues
 
@@ -307,6 +313,7 @@ update has been tried with 0.3.1 yet, so expect the errors above.
 | The app sees no hardware, and the log is empty or starts with a failing `init_context` | Check `wine --version`: Wine older than 11.2 can't load the bridge's Linux half (see [Requirements](#requirements)). In Bottles, check the bottle's runner |
 | `open ... LIBUSB_ERROR_ACCESS` | The udev rule isn't active. Run `artwine-bridge devices`, then turn the device off and on again (or replug it) |
 | The app crashes on start after an update | Run `artwine-bridge check` and open an issue with its output |
+| The app no longer finds the synth after installing or updating Arturia software | Run `artwine-bridge status`. If a DLL says `original`, run `artwine-bridge install`, and check that `artwine-bridge auto` says on. `journalctl --user -u 'artwine-bridge-*'` shows what automatic reinstall did |
 | "Unsupported sample rate" in MiniFreak V | Not a bridge problem; see [Multichannel audio interfaces](docs/audio-interfaces.md) |
 
 ### Logging
