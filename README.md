@@ -49,6 +49,18 @@ MiniFreak V.exe ──► libusb.dll (Artwine, Windows side)
 | yabridge 5.1.1 (latest release) on Wine 9.22 or newer | The bridge works, but the plugin window ignores mouse clicks ([choose a bridge](#choose-a-bridge)) |
 | MIDI Control Center (BeatStep Pro and other controllers) | Can't be bridged: libusb is built into the program, and it finds devices through Windows device APIs that Wine doesn't provide |
 
+**Distributions**
+
+- **Used for real**, with MiniFreak V and a MiniFreak: Arch Linux (the author's system).
+- **Reported working:** Debian, with MiniFreak V, and Nobara 44.
+- **Automated tests only, not real-world use:** a scripted test passes in a virtual machine on
+  Arch Linux, Debian 13, Fedora 44, Fedora Jam 44, Nobara 44, AV Linux MX-25.3, Ubuntu Studio
+  26.04.1, Pop!_OS 26.04, Linux Mint 22.3 and Zorin OS 18.1 (version 0.4.0, December 2026). It
+  covers `install.sh`, `artwine-bridge install`, uninstall and automatic reinstall, but runs
+  without an Arturia device, without Arturia's software and without a desktop session. It shows
+  the bridge installs and keeps itself in place there, not that sync works. If you use one of
+  these, a report helps ([Contributing](#contributing)).
+
 ## Requirements
 
 - **Wine 11.2 or newer** with a 64-bit prefix. Older Wine loads the bridge, but the app sees no
