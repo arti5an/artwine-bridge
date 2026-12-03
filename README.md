@@ -170,7 +170,7 @@ Then continue with [step 3 of Install](#install).
 ## Usage
 
 ```
-artwine-bridge [--prefix DIR] [--no-auto] status | install | uninstall | check | auto [on|off] | devices
+artwine-bridge [--prefix DIR] [--no-auto] [--notify] [--settle] status | install | uninstall | check | auto [on|off] | devices
 ```
 
 | Command | What it does |
@@ -179,7 +179,7 @@ artwine-bridge [--prefix DIR] [--no-auto] status | install | uninstall | check |
 | `install` | Bridges them, keeping each original next to it as `libusb.dll.orig`. Safe to run again. On systems with systemd it also turns on `auto`, unless you pass `--no-auto` or have run `auto off` |
 | `uninstall` | Puts the originals back and removes the `auto` units |
 | `check` | Lists libusb functions an app uses that the bridge doesn't provide yet. Run it after app updates: an app that calls a missing function may crash instead of reporting an error |
-| `auto` | Re-runs `install` whenever an app update replaces a bridged DLL, which Arturia's installers do on every update (uses a systemd user path unit). On by default. `auto off` turns it off and is remembered by later installs; `auto on` turns it back on; `auto` alone shows the setting |
+| `auto` | Re-runs `install` whenever an app update replaces a bridged DLL, which Arturia's installers do on every update, and when you install another Arturia app that brings its own DLL (uses a systemd user path unit that also watches the prefix's `system.reg`). It waits until the install has stopped changing files for 5 seconds, so one install is one run, and shows a desktop notification when it bridged something, since an open app needs a restart. On by default. Without systemd (OpenRC, runit), run `install` again after every Arturia install or update. `auto off` turns it off and is remembered by later installs; `auto on` turns it back on; `auto` alone shows the setting |
 | `devices` | Shows Arturia USB devices and whether your user can open them |
 
 The prefix is `$WINEPREFIX`, or `~/.wine` if that isn't set.

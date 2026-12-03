@@ -20,14 +20,18 @@ commands:
   install       bridge every 64-bit libusb-1.0 DLL in the prefix (originals kept as .orig)
   uninstall     restore the original DLLs
   check         list libusb functions apps use that the bridge doesn't provide yet
-  auto on|off   reinstall automatically when an app update replaces a bridged DLL
-                (on by default with systemd; 'auto off' is remembered)
+  auto on|off   reinstall automatically when an app update replaces a bridged DLL or
+                a new app brings its own (on by default with systemd; 'auto off' is
+                remembered)
   devices       show Arturia USB devices and whether you can open them
 
 options:
   --prefix DIR  Wine prefix (default: \$WINEPREFIX or ~/.wine)
   -q, --quiet   only print changes and errors
   --no-auto     install without setting up automatic reinstall
+  --notify      show a desktop notification when install bridges a DLL (used by auto)
+  --settle      before install, wait until the prefix's DLLs and registry stop changing
+                for 5 seconds, so a whole app install is handled in one run (used by auto)
 
 Set ARTWINE_LOG=/path/to/file before starting an app to log its USB calls.
 EOF
@@ -36,6 +40,8 @@ EOF
 PREFIX=${WINEPREFIX:-$HOME/.wine}
 QUIET=0
 AUTO=1
+NOTIFY=0
+SETTLE=0
 # Options may come before or after the command; unknown ones are an error, not ignored.
 ARGS=()
 while [ $# -gt 0 ]; do
@@ -45,6 +51,8 @@ while [ $# -gt 0 ]; do
         --prefix=*) PREFIX=${1#*=}; shift ;;
         -q|--quiet) QUIET=1; shift ;;
         --no-auto) AUTO=0; shift ;;
+        --notify) NOTIFY=1; shift ;;
+        --settle) SETTLE=1; shift ;;
         -h|--help) usage; exit 0 ;;
         -V|--version) echo "$VERSION"; exit 0 ;;
         --) shift; ARGS+=("$@"); break ;;
@@ -144,15 +152,42 @@ check_wine() {
     esac
 }
 
+# What an app install or update changes: the libusb.dll files and the registry.
+prefix_state() {
+    { find "$DRIVE" -xdev -iname libusb.dll -type f -printf '%p %s %T@\n'
+      stat -c '%s %Y' "$PREFIX/system.reg"; } 2>/dev/null | md5sum
+}
+
+# Wait until nothing has changed for 5 seconds (at most 10 minutes). The watcher's changes during
+# the wait join this run instead of starting new ones, so an installer's burst of writes is one run.
+settle() {
+    local last now quiet=0 waited=0
+    last=$(prefix_state)
+    while [ $quiet -lt 5 ] && [ $waited -lt 600 ]; do
+        sleep 1; waited=$((waited + 1))
+        now=$(prefix_state)
+        if [ "$now" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; last=$now; fi
+    done
+}
+
 cmd_install() {
-    local lib f d changed=0 paused=0 u
+    local lib f d changed=0
     lib=$(libdir)
     check_wine
-    # Pause the watcher while we write the DLLs, so it doesn't react to our own changes
-    # (another copy of artwine-bridge behind the watcher would otherwise put its build back).
-    u=$(unit_name)
-    if have_systemd && systemctl --user is-active -q "$u.path"; then
-        systemctl --user stop "$u.path" && paused=1
+    if [ $SETTLE = 1 ]; then
+        settle
+        # uninstall or 'auto off' during the wait removed the units: then don't bridge again.
+        [ -e "$(unit_dir)/$(unit_name).service" ] || return 0
+    fi
+    # Point the watcher at this copy before writing, so the run our own writes may start
+    # uses this copy's build too and finds nothing to do.
+    if [ $AUTO = 1 ] && [ ! -e "$(auto_marker)" ]; then
+        if have_systemd; then
+            auto_enable
+        else
+            say "auto reinstall unavailable (no systemd user session): run '$ME install' again"
+            say "  after every Arturia app install or update, or the app loses the hardware"
+        fi
     fi
     while IFS= read -r -d '' f; do
         d=$(dirname "$f")
@@ -168,10 +203,7 @@ cmd_install() {
         changed=1
     done < <(find_dlls)
     [ $changed = 1 ] && say "restart the apps that use these DLLs"
-    [ $paused = 1 ] && systemctl --user --no-block start "$u.path"
-    if [ $AUTO = 1 ] && have_systemd && [ ! -e "$(auto_marker)" ]; then
-        auto_enable
-    fi
+    [ $changed = 1 ] && [ $NOTIFY = 1 ] && notify_bridged
     return 0
 }
 
@@ -219,21 +251,49 @@ cmd_check() {
     [ $any = 0 ] && say "every app's libusb calls are covered" || return 1
 }
 
+# Tell the user, since auto runs in the background and an open app needs a restart.
+notify_bridged() {
+    command -v notify-send >/dev/null || return 0
+    notify-send -a "Artwine Bridge" -i audio-card "Artwine Bridge re-applied" \
+        "An Arturia install or update brought its own libusb.dll in $PREFIX. If an Arturia app is open, restart it so it finds your hardware." \
+        >/dev/null 2>&1 || true
+}
+
+# The command the service runs. By name when this copy is the one on PATH in a directory
+# systemd searches itself, so the unit keeps working when the install moves between
+# /usr/local and a package; otherwise this copy's path (a source checkout, ~/.local/bin, Nix).
+unit_exe() {
+    local p self
+    self=$(readlink -f "$0")
+    p=$(command -v "$ME" 2>/dev/null) || p=
+    if [ -n "$p" ] && [ "$(readlink -f "$p")" = "$self" ]; then
+        case ${p%/*} in
+            /usr/local/bin|/usr/bin|/bin|/usr/local/sbin|/usr/sbin|/sbin) echo "$ME" ;;
+            *) echo "$p" ;;
+        esac
+    else
+        echo "$self"
+    fi
+}
+
 unit_name() { echo "artwine-bridge-$(echo -n "$PREFIX" | md5sum | cut -c1-8)"; }
 unit_dir() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"; }
 auto_marker() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/artwine-bridge/no-auto-$(unit_name)"; }
 have_systemd() { command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; }
 
 # Write the path and service units; reload systemd only when they changed.
+# Besides the bridged DLLs, the unit watches the prefix's system.reg: every app install writes
+# it, so a new app's libusb.dll is found too (install then adds it to this list).
 auto_enable() {
     local dir u f exe path service changed=0
-    dir=$(unit_dir); u=$(unit_name); exe=$(readlink -f "$0")
+    dir=$(unit_dir); u=$(unit_name); exe=$(unit_exe)
     path=$(
         echo "[Unit]"
         echo "Description=Artwine Bridge: re-bridge libusb.dll in $PREFIX after app updates"
         echo
         echo "[Path]"
         while IFS= read -r -d '' f; do echo "PathChanged=$f"; done < <(find_dlls)
+        echo "PathChanged=$PREFIX/system.reg"
         echo
         echo "[Install]"
         echo "WantedBy=default.target"
@@ -243,7 +303,8 @@ Description=Artwine Bridge: re-bridge libusb.dll in $PREFIX
 
 [Service]
 Type=oneshot
-ExecStart=\"$exe\" --prefix \"$PREFIX\" --quiet install"
+TimeoutStartSec=15min
+ExecStart=\"$exe\" --prefix \"$PREFIX\" --quiet --notify --settle install"
     mkdir -p "$dir"
     [ "$(cat "$dir/$u.path" 2>/dev/null)" = "$path" ] || { echo "$path" > "$dir/$u.path"; changed=1; }
     [ "$(cat "$dir/$u.service" 2>/dev/null)" = "$service" ] || { echo "$service" > "$dir/$u.service"; changed=1; }
